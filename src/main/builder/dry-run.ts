@@ -1,5 +1,7 @@
-import type { Workflow } from '@shared/types'
+import type { ToolDefinition, Workflow } from '@shared/types'
 import type { DraftPatch } from './draft'
+import { explainWorkflow } from './explain'
+import { parseRequest } from './requests'
 
 /**
  * Offline answer for the "Dry run (no AI)" provider: a small, predictable
@@ -7,13 +9,39 @@ import type { DraftPatch } from './draft'
  * anything. Adds one agent (and an output on a blank workflow) after the
  * last step.
  */
-export function dryRunDraft(request: string, wf: Workflow): DraftPatch {
+export function dryRunDraft(
+  request: string,
+  wf: Workflow,
+  tools: Pick<ToolDefinition, 'id' | 'name'>[] = []
+): DraftPatch {
+  const parsed = parseRequest(request)
+  const short = parsed.text.replace(/\s+/g, ' ').slice(0, 60)
+  if (parsed.kind === 'explain') return { summary: explainWorkflow(wf, tools), ops: [] }
+  if (parsed.kind === 'fix') {
+    const error = parsed.text.match(/Error: (.*)/)?.[1]?.slice(0, 160) ?? 'no error text'
+    return {
+      summary: `Dry run: I can’t work out a fix without a real AI. The error was: ${error}. Pick Claude Code, Codex or the Anthropic API and ask again.`,
+      ops: []
+    }
+  }
+  if (parsed.focus && wf.nodes.some((n) => n.key === parsed.focus!.key)) {
+    return {
+      summary: `Dry run: noted "${short}" on ${parsed.focus.label}. Pick Claude Code, Codex or the Anthropic API for a real change.`,
+      ops: [
+        {
+          op: 'updateNode',
+          key: parsed.focus.key,
+          description: `Dry run note: ${parsed.text.replace(/\s+/g, ' ').slice(0, 200)}`
+        }
+      ]
+    }
+  }
   const executable = wf.nodes.filter((n) => n.kind !== 'note')
   const sinks = executable.filter((n) => !wf.edges.some((e) => e.source === n.id))
   const last =
     sinks.sort((a, b) => b.position.x - a.position.x)[0] ??
     executable.find((n) => n.kind === 'trigger')
-  const ask = request.trim().replace(/\s+/g, ' ').slice(0, 200)
+  const ask = parsed.text.replace(/\s+/g, ' ').slice(0, 200)
   const blank = executable.length <= 1
 
   const ops: DraftPatch['ops'] = [

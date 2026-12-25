@@ -6,13 +6,8 @@ import type {
 } from '@anthropic-ai/sdk/resources/beta/messages/messages'
 import { describe, expect, it } from 'vitest'
 import type { AiEvent, AiRequest } from '@shared/types'
-import {
-  AnthropicProvider,
-  estimateCost,
-  resolveModel,
-  toolNames,
-  type AnthropicApi
-} from './anthropic'
+import { AnthropicProvider, estimateCost, resolveModel, type AnthropicApi } from './anthropic'
+import { toolNames } from '../shared'
 
 interface Turn {
   deltas?: BetaRawMessageStreamEvent[]
