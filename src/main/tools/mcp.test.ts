@@ -41,6 +41,19 @@ describe('mcp.json shape', () => {
       headers: { a: 'b' },
       disabled: true
     })
+    expect(http.headers).toEqual({ a: 'b' })
+    expect(
+      configToEntry(
+        { ...http, headers: { Authorization: 'Bearer ${TOKEN}' } },
+        { type: 'http', url: 'x', headers: { a: 'b' } }
+      ).headers
+    ).toEqual({
+      Authorization: 'Bearer ${TOKEN}'
+    })
+    expect(
+      configToEntry({ ...http, headers: {} }, { type: 'http', url: 'x', headers: { a: 'b' } })
+        .headers
+    ).toBeUndefined()
     const stdio = entryToConfig('fs', { command: 'npx', args: ['-y', 'server'] })
     expect(stdio.transport).toBe('stdio')
     expect(configToEntry({ ...stdio, name: 'Files' })).toEqual({

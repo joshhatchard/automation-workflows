@@ -153,3 +153,40 @@ describe('custom tools', () => {
     )
   })
 })
+
+describe('testing a tool and editing a custom one', () => {
+  it('runs a tool in a scratch folder, keeps its logs and saved files, and prunes old runs', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'flowboard-test-'))
+    const reg = new DefaultToolRegistry({ dir, locate: noBinaries })
+    const out = await reg.test('file_write', { name: 'note.md', content: '# hi' })
+    expect(out.result.ok).toBe(true)
+    expect(out.workDir.startsWith(join(dir, 'test-runs'))).toBe(true)
+    expect(await readFile(join(out.workDir, 'saved', 'note.md'), 'utf8')).toBe('# hi')
+    const failed = await reg.test('web_fetch', {})
+    expect(failed.result.error).toMatch(/needs “url”/)
+    for (let i = 0; i < 12; i++) await reg.test('file_read', { path: 'x' })
+    const { readdir } = await import('node:fs/promises')
+    expect((await readdir(join(dir, 'test-runs'))).length).toBeLessThanOrEqual(11)
+  })
+
+  it('returns a saved spec for editing and keeps the id when renamed', async () => {
+    const reg = new DefaultToolRegistry({ locate: noBinaries })
+    const def = await reg.saveCustom({
+      kind: 'command',
+      id: '',
+      name: 'Echo',
+      description: '',
+      command: process.execPath,
+      args: [],
+      inputSchema: {}
+    })
+    const spec = await reg.getCustom(def.id)
+    expect(spec?.name).toBe('Echo')
+    const renamed = await reg.saveCustom({ ...spec!, name: 'Echo loud' })
+    expect(renamed.id).toBe(def.id)
+    expect((await reg.list()).filter((d) => d.source === 'custom').map((d) => d.name)).toEqual([
+      'Echo loud'
+    ])
+    expect(await reg.getCustom('custom:nope')).toBeNull()
+  })
+})
