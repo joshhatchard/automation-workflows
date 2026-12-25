@@ -14,6 +14,7 @@ import {
   triggerValuesFromRun,
   type SampleDraft
 } from '../lib/test-inputs'
+import { neverRunsText } from '../lib/kind'
 import { Checkbox, Empty, Field, Notice, Section, TextArea, TextInput } from '../ui'
 import { useNodeRun } from './use-node-run'
 
@@ -39,7 +40,7 @@ export function TestTab({ node, onStarted }: { node: WorkflowNode; onStarted(): 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  if (node.kind === 'note') return <Empty>Notes never run.</Empty>
+  if (node.kind === 'note') return <Empty>{neverRunsText(node)}</Empty>
   if (node.kind === 'trigger')
     return <Empty>The start step just passes on what you enter. Test the step after it.</Empty>
   if (!workflow) return null

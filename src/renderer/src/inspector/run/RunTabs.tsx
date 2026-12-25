@@ -4,6 +4,7 @@ import { TERMINAL_RUN_STATUSES, type WorkflowNode } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { neverRunsText } from '../lib/kind'
 import { STATUS_LABELS, formatDuration, formatTime, formatUsage } from '../lib/format'
 import { Chip, Empty, Notice, Pre, Section } from '../ui'
 import { ArtifactList } from './ArtifactList'
@@ -35,7 +36,7 @@ const json = (v: unknown) => JSON.stringify(v, null, 2)
 /** Exactly what this step was given in the latest run. */
 export function InputTab({ node }: { node: WorkflowNode }) {
   const { run, state } = useNodeRun(node.id)
-  if (node.kind === 'note') return <Empty icon={StickyNote}>Notes never run.</Empty>
+  if (node.kind === 'note') return <Empty icon={StickyNote}>{neverRunsText(node)}</Empty>
   if (!run) return <NoRun />
 
   if (node.kind === 'trigger') {
@@ -91,7 +92,7 @@ export function InputTab({ node }: { node: WorkflowNode }) {
 /** What this step produced: live text while it runs, then text, data and files. */
 export function OutputTab({ node }: { node: WorkflowNode }) {
   const { run, state } = useNodeRun(node.id)
-  if (node.kind === 'note') return <Empty icon={StickyNote}>Notes never run.</Empty>
+  if (node.kind === 'note') return <Empty icon={StickyNote}>{neverRunsText(node)}</Empty>
   if (!run) return <NoRun />
   if (!state) return <NotStarted />
   const out = state.output
@@ -133,7 +134,7 @@ export function OutputTab({ node }: { node: WorkflowNode }) {
 /** Status, timing, cost, tool calls and log lines for this step. */
 export function LogsTab({ node }: { node: WorkflowNode }) {
   const { run, state } = useNodeRun(node.id)
-  if (node.kind === 'note') return <Empty icon={StickyNote}>Notes never run.</Empty>
+  if (node.kind === 'note') return <Empty icon={StickyNote}>{neverRunsText(node)}</Empty>
   if (!run) return <NoRun />
   if (!state) return <NotStarted />
 
