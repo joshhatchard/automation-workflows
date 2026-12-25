@@ -96,6 +96,8 @@ export interface StartRunOptions {
   /** Run only from this node onwards, reusing earlier outputs from `reuseRunId`. */
   fromNodeId?: NodeId
   reuseRunId?: RunId
+  /** Swap every agent's provider for the offline mock: no AI calls, no cost. */
+  dryRun?: boolean
 }
 
 /** Streamed from main to renderer on the runs:event channel. */
