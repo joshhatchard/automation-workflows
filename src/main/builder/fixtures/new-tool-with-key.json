@@ -1,0 +1,15 @@
+{
+  "summary": "Added a trends lookup.",
+  "ops": [
+    {
+      "op": "addTool",
+      "toolKind": "http",
+      "name": "Trends",
+      "description": "Trending sounds.",
+      "method": "GET",
+      "url": "https://api.example.com/trends",
+      "headers": { "Authorization": "Bearer sk-live-123" },
+      "inputSchema": { "type": "object", "properties": {} }
+    }
+  ]
+}

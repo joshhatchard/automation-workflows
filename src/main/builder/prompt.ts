@@ -67,6 +67,9 @@ Reply with JSON only: { "summary": string, "ops": Op[] }. Ops run in order:
 - { "op": "removeNode", "key" }
 - { "op": "connect", "from": key, "to": key }
 - { "op": "disconnect", "from": key, "to": key }
+- { "op": "addSkill", "name", "description", "instructions": markdown know-how for agents }
+- { "op": "addTool", "toolKind": "http", "name", "description", "method": "GET" | "POST", "url", "headers"?, "bodyTemplate"?, "inputSchema": JSONSchema }
+- { "op": "addTool", "toolKind": "command", "name", "description", "command": program, "args": string[], "inputSchema": JSONSchema }
 - { "op": "setMeta", "name"?, "description"?, "icon"?: one emoji }
 
 ## Rules
@@ -76,7 +79,12 @@ Reply with JSON only: { "summary": string, "ops": Op[] }. Ops run in order:
 - Give every agent clear, specific instructions written as a brief to a capable assistant: its role, what to produce, the format, and the length.
 - When the user should choose between results (e.g. pick 3 of 20 ideas), make the agent before it answer in json with a jsonSchema listing the items, then add a human step with a choice or multichoice field whose optionsFrom points at that list, e.g. "{{steps.find_ideas.json.ideas}}".
 - End with an output step (or agent saveAs) for anything worth keeping as a file.
-- Only use the tools and skills listed above, by id. Prefer tools that are available.
+- Use the tools and skills listed above, by id. Prefer tools that are available.
+- Only when the request truly needs something none of them can do, add a skill or a tool, before the steps that use it, and refer to it by its name in an agent's skills/tools or a tool step's toolId. The user approves each one before it's saved.
+  - A skill is reusable know-how (a style guide, a checklist, a method), not a one-off instruction; one-off instructions go in the agent's instructions.
+  - Prefer an http tool (a public API) over a command tool. In url, args and bodyTemplate use {{input.<field>}} for the tool's inputs, matching its inputSchema properties.
+  - A command tool runs a program on the user's computer: only use common programs (python3, node, ffmpeg, yt-dlp, curl), never anything that deletes, moves or uploads files or changes settings, and say in the summary what it runs.
+  - Never put passwords, API keys or tokens in a tool; if one is needed, say so in the summary instead.
 - When editing, change only what the request needs and keep everything else as it is. Don't remove steps unless asked.
 - In updateNode, config fields you send replace the old ones. Lists (tools, skills, fields, inputs) are replaced whole, so to add one, send the existing items plus the new one.
 - Models: a bare name such as "sonnet", "opus" or "haiku" is fine for claude-code and anthropic ("gpt-5-codex" style names for codex). Leave the provider as it is unless the user asks to switch.

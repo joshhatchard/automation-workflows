@@ -1,0 +1,12 @@
+{
+  "summary": "Added a Brand voice skill from your notes and gave it to Write scripts.",
+  "ops": [
+    {
+      "op": "addSkill",
+      "name": "Brand voice",
+      "description": "How this account talks: casual, first person, a bit self-deprecating.",
+      "instructions": "# Brand voice\n\n- First person, casual, short sentences.\n- One joke at your own expense per script, never at the viewer's.\n- No hashtags in spoken lines.\n- End on a question to the viewer."
+    },
+    { "op": "updateNode", "key": "write_scripts", "config": { "skills": ["Brand voice"] } }
+  ]
+}
