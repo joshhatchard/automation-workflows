@@ -150,6 +150,7 @@ describe('CodexStreamParser', () => {
   it('surfaces a failed turn', () => {
     expect(parse('codex-failed.jsonl').at(-1)).toEqual({
       type: 'error',
+      code: 'other',
       message: 'Codex: stream disconnected before completion'
     })
   })
@@ -323,5 +324,31 @@ describe('CodexProvider with the tool bridge', () => {
       expect.objectContaining({ type: 'tool_result', callId: 'i1', ok: true, summary: 'voice.m4a' })
     )
     expect(closed).toBe(true)
+  })
+})
+
+describe('Codex limits and skills', () => {
+  it('turns a plan limit into a usage_limit error with when to retry', () => {
+    const p = new CodexStreamParser({ outputFormat: 'text' })
+    p.push(
+      JSON.stringify({
+        type: 'error',
+        message: "You've hit your usage limit. Upgrade to Pro, or try again in 3 hours 10 minutes."
+      })
+    )
+    const [e] = p.finish({ code: 1, aborted: false, stderr: '' })
+    expect(e).toMatchObject({ type: 'error', code: 'usage_limit', retryAt: expect.any(String) })
+    const minutes = (new Date((e as { retryAt: string }).retryAt).getTime() - Date.now()) / 60_000
+    expect(Math.round(minutes)).toBe(190)
+  })
+
+  it('inlines skills into the prompt', () => {
+    expect(
+      codexPrompt({
+        prompt: 'Input',
+        outputFormat: 'text',
+        skills: [{ id: 's', name: 'Hooks', description: '', instructions: 'Write hooks.' }]
+      })
+    ).toContain('## Hooks\n\nWrite hooks.')
   })
 })
