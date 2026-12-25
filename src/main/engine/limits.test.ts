@@ -86,6 +86,24 @@ describe('plan and rate limits', () => {
     )
   })
 
+  it('still tries again at the reset time after the app restarts', async () => {
+    await setup(limitThenOk(() => new Date(Date.now() + 200).toISOString()))
+    const { wf, id } = oneAgent()
+    const runId = await engine.start(wf)
+    const paused = (await engine.whenSettled(runId))!
+    expect(paused.nodes[id]!.resumeAt).toBeTruthy()
+    await engine.dispose() // "quit" before the reset
+
+    engine = new DagRunEngine(h.deps, { saveThrottleMs: 5, resumeGraceMs: 0 })
+    await engine.recover()
+    expect((await engine.get(runId))!.status).toBe('waiting')
+    await sleep(400)
+    const run = (await engine.whenSettled(runId))!
+    expect(run.status).toBe('succeeded')
+    expect(run.nodes[id]!.resumeAt).toBeUndefined()
+    expect(h.scripted.requests).toHaveLength(2)
+  })
+
   it('asks for Continue when the reset time is unknown, and stopping clears the wait', async () => {
     await setup(limitThenOk())
     const { wf, id } = oneAgent()

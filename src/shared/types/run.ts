@@ -64,6 +64,11 @@ export interface NodeRunState {
   logs: LogEntry[]
   usage?: AiUsage
   humanRequest?: HumanInputRequest
+  /**
+   * Set while a step is paused by a used-up AI plan: when the plan resets (ISO). The engine
+   * tries the step again then, also after an app restart.
+   */
+  resumeAt?: IsoDate
   attempt: number
 }
 
