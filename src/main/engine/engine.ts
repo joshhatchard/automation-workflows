@@ -2,11 +2,14 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ancestors, descendants, topoSort, validateWorkflow } from '@shared/graph'
 import { newId, nowIso } from '@shared/ids'
-import { formatStats, stepStats } from '@shared/stats'
+import { resolveModelRef } from '@shared/model-ref'
+import { formatDuration, formatStats, stepStats } from '@shared/stats'
 import { renderParams, renderTemplate, type TemplateContext } from '@shared/template'
 import {
   TERMINAL_RUN_STATUSES,
   type AgentNode,
+  type AiSettings,
+  type AiSkill,
   type AiRequest,
   type AiToolSpec,
   type AiUsage,
@@ -49,6 +52,8 @@ export interface DagRunEngineOptions {
   concurrency?: number
   /** Delay before a streaming update is written to disk. Default 250 ms. */
   saveThrottleMs?: number
+  /** Extra wait after a plan's reset time before trying again. Default 5 s. */
+  resumeGraceMs?: number
 }
 
 interface LiveRun {
@@ -59,6 +64,8 @@ interface LiveRun {
   order: NodeId[]
   saveTimer?: ReturnType<typeof setTimeout>
   saving: Promise<void>
+  /** Steps paused by a plan limit that try again by themselves at the reset time. */
+  resumeTimers?: Map<NodeId, ReturnType<typeof setTimeout>>
 }
 
 /** StartRunOptions plus what the trigger manager passes (not part of AppApi yet). */
@@ -70,6 +77,39 @@ type Gate = { kind: 'wait' } | { kind: 'blocked' } | { kind: 'off-branch' } | Re
 type StepResult = { kind: 'done'; output: NodeOutput; usage?: AiUsage } | { kind: 'waiting' }
 
 class StepError extends Error {}
+
+/** The AI said "not now": a used-up plan (usage_limit) or too many requests (rate_limit). */
+class LimitError extends StepError {
+  constructor(
+    message: string,
+    readonly code: 'usage_limit' | 'rate_limit',
+    readonly retryAt?: string
+  ) {
+    super(message)
+  }
+}
+
+/** How long to wait before retrying a rate-limited step (retryAt if given, else backoff). */
+export function rateLimitDelay(
+  retryAt: string | undefined,
+  attempt: number,
+  now = Date.now()
+): number {
+  const at = retryAt ? Date.parse(retryAt) : NaN
+  if (!Number.isNaN(at)) return Math.min(Math.max(at - now, 1000), 5 * 60_000)
+  return 15_000 * 2 ** (attempt - 1)
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve()
+    const t = setTimeout(resolve, ms)
+    signal.addEventListener('abort', () => {
+      clearTimeout(t)
+      resolve()
+    })
+  })
+}
 
 const APP_CLOSED = 'App closed during the run.'
 const UPSTREAM_FAILED = 'Skipped because an earlier step failed.'
@@ -113,6 +153,7 @@ export class DagRunEngine implements RunEngine {
   private readonly waiters = new Map<RunId, ((run: Run) => void)[]>()
   private readonly concurrency: number
   private readonly throttleMs: number
+  private readonly resumeGraceMs: number
   private tokenSeq = 0
   private disposed = false
 
@@ -122,6 +163,7 @@ export class DagRunEngine implements RunEngine {
   ) {
     this.concurrency = Math.max(1, opts.concurrency ?? 3)
     this.throttleMs = opts.saveThrottleMs ?? 250
+    this.resumeGraceMs = opts.resumeGraceMs ?? 5_000
   }
 
   // ---------------------------------------------------------------- public API
@@ -258,6 +300,7 @@ export class DagRunEngine implements RunEngine {
     if (!live || this.isTerminal(live.run.status)) return
     live.abort.abort()
     live.tokens.clear()
+    this.clearResumeTimers(live)
     const at = nowIso()
     for (const st of Object.values(live.run.nodes)) {
       if (st.status === 'pending' || st.status === 'running' || st.status === 'waiting_input') {
@@ -281,8 +324,13 @@ export class DagRunEngine implements RunEngine {
     if (!live) throw new Error("That run doesn't exist any more.")
     const node = live.run.workflow.nodes.find((n) => n.id === nodeId)
     const st = live.run.nodes[nodeId]
-    if (!node || node.kind !== 'human' || !st) throw new Error("That step isn't a human step.")
+    if (!node || !st) throw new Error("That step isn't part of this run.")
     if (st.status !== 'waiting_input') throw new Error("That step isn't waiting for you.")
+    if (node.kind !== 'human') {
+      // Paused by a plan limit: Continue tries the step again.
+      await this.resumePaused(live, nodeId, 'Trying again.')
+      return
+    }
 
     const fields = st.humanRequest?.fields ?? node.config.fields
     const clean = normaliseHumanValues(fields, values ?? {})
@@ -403,7 +451,10 @@ export class DagRunEngine implements RunEngine {
   async dispose(): Promise<void> {
     this.disposed = true
     const lives = [...this.live.values()]
-    for (const live of lives) live.tokens.clear() // ignore whatever comes back after this
+    for (const live of lives) {
+      live.tokens.clear() // ignore whatever comes back after this
+      this.clearResumeTimers(live)
+    }
     await Promise.all(lives.map((live) => this.persist(live, true)))
     for (const live of lives) live.abort.abort()
     this.live.clear()
@@ -711,6 +762,10 @@ export class DagRunEngine implements RunEngine {
       })
       .catch((e: unknown) => {
         if (!this.owns(live, node.id, token)) return
+        if (e instanceof LimitError && e.code === 'usage_limit') {
+          this.pauseForLimit(live, node, e)
+          return
+        }
         const message = errorText(e)
         st.status = 'failed'
         st.error = message
@@ -748,6 +803,87 @@ export class DagRunEngine implements RunEngine {
       })
   }
 
+  /**
+   * A used-up plan isn't a failure: park the step as "waiting" with a plain message and
+   * the reset time. The user can press Continue (submitHumanInput) to try again, and while
+   * the app is open it tries again by itself at the reset time.
+   */
+  private pauseForLimit(live: LiveRun, node: WorkflowNode, e: LimitError): void {
+    const runId = live.run.id
+    const st = live.run.nodes[node.id]!
+    const at = e.retryAt ? new Date(e.retryAt) : null
+    const when =
+      at && !Number.isNaN(at.getTime())
+        ? at.toLocaleString(undefined, {
+            weekday: 'short',
+            hour: 'numeric',
+            minute: '2-digit'
+          })
+        : null
+    const instructions = when
+      ? `${e.message} Flowboard tries this step again by itself at ${when} while it's open, or press Continue to try now.`
+      : `${e.message} Press Continue to try this step again once your plan has reset.`
+    st.status = 'waiting_input'
+    st.error = undefined
+    st.streamText = undefined
+    st.humanRequest = {
+      nodeId: node.id,
+      instructions,
+      fields: [{ key: 'continue', label: 'Try again now', type: 'confirm' }],
+      upstream: {}
+    }
+    this.log(live, node.id, 'warn', e.message)
+    this.emit({
+      type: 'node.status',
+      runId,
+      nodeId: node.id,
+      status: 'waiting_input',
+      at: nowIso()
+    })
+    this.emit({ type: 'node.waiting_input', runId, nodeId: node.id, request: st.humanRequest })
+    if (at && !Number.isNaN(at.getTime())) {
+      const ms = at.getTime() - Date.now()
+      if (ms > 0 && ms < 2 ** 31 - 1) {
+        live.resumeTimers ??= new Map()
+        clearTimeout(live.resumeTimers.get(node.id))
+        live.resumeTimers.set(
+          node.id,
+          setTimeout(() => {
+            live.resumeTimers?.delete(node.id)
+            if (
+              this.live.get(runId) === live &&
+              live.run.nodes[node.id]?.status === 'waiting_input'
+            )
+              void this.resumePaused(live, node.id, 'Trying again now that the plan has reset.')
+          }, ms + this.resumeGraceMs)
+        )
+      }
+    }
+  }
+
+  /** Re-run a step that a plan limit paused. */
+  private async resumePaused(live: LiveRun, nodeId: NodeId, message: string): Promise<void> {
+    const st = live.run.nodes[nodeId]!
+    clearTimeout(live.resumeTimers?.get(nodeId))
+    live.resumeTimers?.delete(nodeId)
+    live.run.nodes[nodeId] = {
+      ...freshState(nodeId),
+      attempt: st.attempt,
+      toolCalls: st.toolCalls,
+      logs: [...st.logs, this.entry('info', message)]
+    }
+    this.emit({ type: 'node.status', runId: live.run.id, nodeId, status: 'pending', at: nowIso() })
+    if (live.abort.signal.aborted) live.abort = new AbortController()
+    if (live.run.status !== 'running') this.setRunStatus(live, 'running')
+    await this.persist(live, true)
+    this.pump(live)
+  }
+
+  private clearResumeTimers(live: LiveRun): void {
+    for (const t of live.resumeTimers?.values() ?? []) clearTimeout(t)
+    live.resumeTimers?.clear()
+  }
+
   private async runStep(
     live: LiveRun,
     node: WorkflowNode,
@@ -782,6 +918,14 @@ export class DagRunEngine implements RunEngine {
         'warn',
         `These references were empty: ${unique.map((m) => `{{${m}}}`).join(', ')}`
       )
+  }
+
+  private async aiSettings(): Promise<AiSettings> {
+    try {
+      return await this.deps.providers.settings.get()
+    } catch {
+      return { defaultProvider: 'claude-code', anthropicKeySet: false }
+    }
   }
 
   private async workDir(live: LiveRun, node: WorkflowNode): Promise<string> {
@@ -867,18 +1011,24 @@ export class DagRunEngine implements RunEngine {
     const prompt = renderTemplate(cfg.inputTemplate?.trim() ? cfg.inputTemplate : '{{input}}', ctx)
     this.warnMissing(live, node.id, [...instructions.missing, ...prompt.missing])
 
-    const skillTexts: string[] = []
+    // Skills go to the provider separately (Claude Code loads them as real skill folders;
+    // the others inline them), so the system prompt is just the step's instructions.
+    const skills: AiSkill[] = []
     for (const id of cfg.skills ?? []) {
       const skill = await this.deps.skills.get(id)
-      if (skill) skillTexts.push(`## ${skill.name}\n\n${skill.instructions.trim()}`)
+      if (skill)
+        skills.push({
+          id: skill.id,
+          name: skill.name,
+          description: skill.description,
+          instructions: skill.instructions,
+          path: skill.path
+        })
       else this.log(live, node.id, 'warn', `The skill "${id}" wasn't found, so it was left out.`)
     }
-    const system = [
-      instructions.text.trim(),
-      skillTexts.length ? `# Skills\n\n${skillTexts.join('\n\n')}` : ''
-    ]
-      .filter(Boolean)
-      .join('\n\n')
+    if (skills.length)
+      this.log(live, node.id, 'info', `Skills: ${skills.map((k) => k.name).join(', ')}.`)
+    const system = instructions.text.trim()
 
     const specs: AiToolSpec[] = []
     if (cfg.tools?.length) {
@@ -912,9 +1062,17 @@ export class DagRunEngine implements RunEngine {
     }
 
     this.setInput(live, node.id, { system: system || undefined, prompt: prompt.text })
-    if (cfg.model.provider === 'mock') this.log(live, node.id, 'info', 'Dry run: no AI was used.')
+    const model = resolveModelRef(cfg.model, live.run.workflow, await this.aiSettings())
+    if (cfg.model.inherit)
+      this.log(
+        live,
+        node.id,
+        'info',
+        `Using the workflow's default model: ${model.provider}${model.model ? ` · ${model.model}` : ''}.`
+      )
+    if (model.provider === 'mock') this.log(live, node.id, 'info', 'Dry run: no AI was used.')
 
-    const provider = this.deps.providers.get(cfg.model.provider)
+    const provider = this.deps.providers.get(model.provider)
     const cwd = await this.workDir(live, node)
     const before = await snapshotDir(cwd)
     const saved: ArtifactRef[] = []
@@ -935,61 +1093,88 @@ export class DagRunEngine implements RunEngine {
     const req: AiRequest = {
       system: system || undefined,
       prompt: prompt.text,
-      model: cfg.model.model || undefined,
+      model: model.model,
       outputFormat: cfg.outputFormat,
       jsonSchema: cfg.outputFormat === 'json' ? cfg.jsonSchema : undefined,
       tools: specs.length ? specs : undefined,
       cwd,
-      maxTurns: cfg.maxTurns
+      maxTurns: cfg.maxTurns,
+      skills: skills.length ? skills : undefined
     }
 
     let final: { text: string; json?: unknown; usage?: AiUsage } | null = null
     let usage: AiUsage | undefined
     const calls = new Map<string, ToolCallRecord>()
-    for await (const ev of provider.run(req, { signal: live.abort.signal, executeTool })) {
-      if (!this.owns(live, node.id, token)) return { kind: 'waiting' } // stopped or replaced
-      switch (ev.type) {
-        case 'text':
-          st.streamText = (st.streamText ?? '') + ev.delta
-          this.emit({ type: 'node.text', runId, nodeId: node.id, delta: ev.delta })
-          this.persist(live)
-          break
-        case 'thinking':
-          break
-        case 'tool_call': {
-          const call: ToolCallRecord = {
-            callId: ev.callId,
-            toolId: ev.toolId,
-            input: ev.input,
-            startedAt: nowIso()
+    // Busy right now (rate_limit): wait and try again, up to 3 times, before giving up.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        for await (const ev of provider.run(req, { signal: live.abort.signal, executeTool })) {
+          if (!this.owns(live, node.id, token)) return { kind: 'waiting' } // stopped or replaced
+          switch (ev.type) {
+            case 'text':
+              st.streamText = (st.streamText ?? '') + ev.delta
+              this.emit({ type: 'node.text', runId, nodeId: node.id, delta: ev.delta })
+              this.persist(live)
+              break
+            case 'thinking':
+              break
+            case 'tool_call': {
+              const call: ToolCallRecord = {
+                callId: ev.callId,
+                toolId: ev.toolId,
+                input: ev.input,
+                startedAt: nowIso()
+              }
+              calls.set(ev.callId, call)
+              st.toolCalls.push(call)
+              this.emit({ type: 'node.tool_call', runId, nodeId: node.id, call: { ...call } })
+              this.persist(live)
+              break
+            }
+            case 'tool_result': {
+              const call = calls.get(ev.callId)
+              if (call) {
+                call.ok = ev.ok
+                call.summary = ev.summary
+                call.finishedAt = nowIso()
+                this.emit({ type: 'node.tool_call', runId, nodeId: node.id, call: { ...call } })
+                this.persist(live)
+              }
+              break
+            }
+            case 'usage':
+              usage = { ...usage, ...ev.usage }
+              break
+            case 'done':
+              final = { text: ev.text, json: ev.json, usage: ev.usage ?? usage }
+              break
+            case 'error': {
+              const message = ev.message || 'The AI stopped with an error.'
+              if (ev.code === 'usage_limit' || ev.code === 'rate_limit')
+                throw new LimitError(message, ev.code, ev.retryAt)
+              throw new StepError(message)
+            }
           }
-          calls.set(ev.callId, call)
-          st.toolCalls.push(call)
-          this.emit({ type: 'node.tool_call', runId, nodeId: node.id, call: { ...call } })
-          this.persist(live)
-          break
+          if (final) break
         }
-        case 'tool_result': {
-          const call = calls.get(ev.callId)
-          if (call) {
-            call.ok = ev.ok
-            call.summary = ev.summary
-            call.finishedAt = nowIso()
-            this.emit({ type: 'node.tool_call', runId, nodeId: node.id, call: { ...call } })
-            this.persist(live)
-          }
-          break
-        }
-        case 'usage':
-          usage = { ...usage, ...ev.usage }
-          break
-        case 'done':
-          final = { text: ev.text, json: ev.json, usage: ev.usage ?? usage }
-          break
-        case 'error':
-          throw new StepError(ev.message || 'The AI stopped with an error.')
+        break
+      } catch (e) {
+        if (!(e instanceof LimitError) || e.code !== 'rate_limit' || attempt >= 3) throw e
+        if (live.abort.signal.aborted) throw e
+        const wait = rateLimitDelay(e.retryAt, attempt)
+        this.log(
+          live,
+          node.id,
+          'warn',
+          `The AI is busy right now. Trying again in ${formatDuration(wait)}.`
+        )
+        await sleep(wait, live.abort.signal)
+        if (!this.owns(live, node.id, token)) return { kind: 'waiting' }
+        final = null
+        usage = undefined
+        st.streamText = ''
+        this.emit({ type: 'node.status', runId, nodeId: node.id, status: 'running', at: nowIso() })
       }
-      if (final) break
     }
     if (live.abort.signal.aborted) throw new StepError('Cancelled.')
     if (!final) throw new StepError('The AI stopped without an answer.')

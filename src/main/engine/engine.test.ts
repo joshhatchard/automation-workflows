@@ -437,9 +437,16 @@ describe('DagRunEngine', () => {
     const st = run.nodes[a.id]!
     expect(st.output!.text).toBe('page text / false')
     expect(h.scripted.requests[0]!.tools!.map((t) => t.id)).toEqual(['web_fetch'])
-    expect(h.scripted.requests[0]!.system).toBe(
-      'You are Researcher.\n\n# Skills\n\n## Hook writing\n\nOpen with a question.'
-    )
+    expect(h.scripted.requests[0]!.system).toBe('You are Researcher.')
+    expect(h.scripted.requests[0]!.skills).toEqual([
+      {
+        id: 'hooks',
+        name: 'Hook writing',
+        description: '',
+        instructions: 'Open with a question.',
+        path: undefined
+      }
+    ])
     expect(h.scripted.requests[0]!.cwd).toBe(join(h.deps.workRoot, run.id, 'researcher'))
     expect(st.toolCalls).toEqual([
       expect.objectContaining({ callId: 'c1', toolId: 'web_fetch', ok: true, summary: 'page text' })
