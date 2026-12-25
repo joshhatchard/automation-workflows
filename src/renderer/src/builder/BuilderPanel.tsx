@@ -56,7 +56,7 @@ export function BuilderPanel() {
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
         <Sparkles size={14} className="text-ai" />
-        <span className="font-semibold">Build with AI</span>
+        <span className="whitespace-nowrap font-semibold">Build with AI</span>
         <div className="flex-1" />
         {!isNew && (
           <Button
@@ -71,7 +71,7 @@ export function BuilderPanel() {
         )}
         <select
           aria-label="AI to use"
-          className="max-w-36 rounded bg-panel-2 px-1.5 py-1 text-[11px] outline-none"
+          className="min-w-0 max-w-32 rounded bg-panel-2 px-1.5 py-1 text-[11px] outline-none"
           value={provider}
           onChange={(e) => setProvider(e.target.value as ProviderId)}
           disabled={busy}

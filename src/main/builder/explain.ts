@@ -60,8 +60,11 @@ function firstSentence(text: string): string {
     .replace(/\{\{[^}]*\}\}/g, '…')
     .replace(/\s+/g, ' ')
     .trim()
-  const m = clean.match(/^(.{1,160}?[.!?])(\s|$)/)
-  return m ? m[1]! : clean.length > 160 ? `${clean.slice(0, 157)}…` : clean ? `${clean}.` : ''
+  if (!clean) return ''
+  const sentences = clean.match(/[^.!?]+[.!?]+(\s|$)/g)?.map((x) => x.trim()) ?? [clean]
+  // "You are a researcher." says who, not what: prefer the next sentence when there is one.
+  const what = sentences.find((x) => !/^(you are|you're|act as|as an?\b)/i.test(x)) ?? sentences[0]!
+  return what.length > 160 ? `${what.slice(0, 157)}…` : /[.!?]$/.test(what) ? what : `${what}.`
 }
 
 function list(items: string[]): string {
