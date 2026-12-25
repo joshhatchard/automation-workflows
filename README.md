@@ -20,6 +20,8 @@ npm install
 npm run dev
 ```
 
+`npm install` also downloads Electron itself (about 100 MB), and `npm run dev` checks it's there first. If you ever see "Electron failed to install" or "Electron uninstall", run `rm -rf node_modules/electron && npm install`.
+
 Agents run through your own installed [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude` on your PATH, already logged in), Codex (`codex`), or an Anthropic API key you add in Settings. Optional for the reels template: `ffmpeg` (frames) and `yt-dlp` (downloads); without them those steps are skipped and the run carries on.
 
 ## Build the app (unsigned)
