@@ -76,24 +76,43 @@ describe('applyRunEvent', () => {
     expect(run.nodes[human]?.humanRequest).toBeUndefined()
   })
 
-  it('counts a retry as a new attempt and clears the old finish time', () => {
+  it('starts a retried step clean, as a new attempt', () => {
     let run = makeRun()
     const at = (s: string): string => `2026-12-25T10:00:0${s}Z`
-    for (const [status, t] of [
-      ['running', '1'],
-      ['failed', '2'],
-      ['pending', '3'],
-      ['running', '4']
-    ] as const)
+    const status = (s: 'running' | 'failed' | 'pending', t: string): void => {
       run = applyRunEvent(run, {
         type: 'node.status',
         runId: run.id,
         nodeId: 'n',
-        status,
+        status: s,
         at: at(t)
       })
-    expect(run.nodes.n).toMatchObject({ attempt: 2, startedAt: at('4'), status: 'running' })
+    }
+    status('running', '1')
+    run = applyRunEvent(run, {
+      type: 'node.log',
+      runId: run.id,
+      nodeId: 'n',
+      entry: { at: at('1'), level: 'error', message: 'old' }
+    })
+    run = applyRunEvent(run, {
+      type: 'node.output',
+      runId: run.id,
+      nodeId: 'n',
+      output: { text: 'old answer', artifacts: [] }
+    })
+    status('failed', '2')
+    status('pending', '3')
+    expect(run.nodes.n).toMatchObject({ status: 'pending', attempt: 2, logs: [], toolCalls: [] })
+    expect(run.nodes.n?.output).toBeUndefined()
+    expect(run.nodes.n?.error).toBeUndefined()
     expect(run.nodes.n?.finishedAt).toBeUndefined()
+    status('running', '4')
+    expect(run.nodes.n).toMatchObject({ attempt: 2, startedAt: at('4'), status: 'running' })
+    // a retry that skips pending is caught too
+    status('failed', '5')
+    status('running', '6')
+    expect(run.nodes.n).toMatchObject({ attempt: 3, startedAt: at('6'), logs: [] })
   })
 
   it('records the run finish time and adds late artifacts to the output', () => {
