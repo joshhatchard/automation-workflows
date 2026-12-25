@@ -115,6 +115,12 @@ export interface OutputConfig {
 // ---------- note ----------
 export interface NoteConfig {
   text: string
+  /**
+   * 'sticky' (default): a sticky note. 'section': a labelled frame drawn behind
+   * a group of steps; `text` is its label and moving it moves the steps inside.
+   * Canvas-only either way; never executed.
+   */
+  style?: 'sticky' | 'section'
 }
 
 export type TriggerNode = NodeBase<'trigger', TriggerConfig>
