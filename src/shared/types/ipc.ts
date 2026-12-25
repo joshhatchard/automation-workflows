@@ -18,6 +18,7 @@ import type {
   ToolDefinition,
   ToolTestResult
 } from './tools'
+import type { TriggerSettings, TriggerStatus } from './triggers'
 import type { Workflow, WorkflowSummary } from './workflow'
 
 /** Template info for the "New workflow" picker (build() stays in main/shared). */
@@ -104,6 +105,12 @@ export interface AppApi {
     /** Models to offer in the inspector's dropdown for this provider. */
     models(id: ProviderId): Promise<ModelOption[]>
   }
+  /** Schedules and webhooks. Settings take effect at once. */
+  triggers: {
+    status(): Promise<TriggerStatus>
+    getSettings(): Promise<TriggerSettings>
+    setSettings(patch: Partial<TriggerSettings>): Promise<TriggerSettings>
+  }
   versions: {
     /** Newest first. */
     list(workflowId: WorkflowId): Promise<WorkflowVersionSummary[]>
@@ -168,6 +175,7 @@ export const API_CHANNELS = {
     'testProvider',
     'models'
   ],
+  triggers: ['status', 'getSettings', 'setSettings'],
   versions: ['list', 'get', 'save', 'restore'],
   app: ['version', 'dataDir', 'openExternal', 'setBadge']
 } as const satisfies { [G in ApiGroup]: readonly Exclude<keyof AppApi[G], 'onEvent'>[] }
