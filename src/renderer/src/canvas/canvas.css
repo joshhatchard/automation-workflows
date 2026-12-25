@@ -193,3 +193,31 @@
   overflow: hidden;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
 }
+
+/* ---- sections ---- */
+.fb-canvas .react-flow__node.fb-section-node {
+  pointer-events: none;
+}
+.fb-canvas .react-flow__node.fb-section-node .fb-section-label,
+.fb-canvas .react-flow__node.fb-section-node .react-flow__resize-control {
+  pointer-events: all;
+}
+.fb-section {
+  background: color-mix(in srgb, var(--text-3) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-3) 35%, transparent);
+}
+.fb-section.fb-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.fb-section-label {
+  color: var(--text-2);
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+}
+.fb-section-label:hover,
+.fb-section.fb-selected .fb-section-label {
+  color: var(--text);
+}
+.fb-section-handle:active {
+  cursor: grabbing;
+}

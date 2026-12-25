@@ -28,15 +28,17 @@ import { bindHistory, commit } from './history'
 import { parseStatusKey, useRunStatusKey } from './hooks'
 import { CANVAS_KIND_META, NODE_HEIGHT, NODE_WIDTH } from './kinds'
 import { NoteNode } from './nodes/NoteNode'
+import { SectionNode } from './nodes/SectionNode'
 import { StepNode } from './nodes/StepNode'
-import { connect, connectionProblem, moveNodes } from './ops'
+import { connect, connectionProblem, isSection, moveNodes } from './ops'
+import { sectionMembers } from './sections'
 import { IS_MAC, useCanvasShortcuts } from './shortcuts'
 import { statusLook, TONE_COLOR } from './status'
 import { toFlowEdges, toFlowNodes, type StepFlowNode, type StepNodeData } from './to-flow'
 import { ToolPill, ViewControls } from './Toolbar'
 import './canvas.css'
 
-const nodeTypes: NodeTypes = { step: StepNode, note: NoteNode }
+const nodeTypes: NodeTypes = { step: StepNode, note: NoteNode, section: SectionNode }
 type Size = { width: number; height: number }
 
 /**
@@ -74,6 +76,12 @@ function FlowCanvas() {
   const resizingRef = useRef(resizing)
   resizingRef.current = resizing
   const cache = useRef(new Map<NodeId, StepFlowNode>())
+  const measuredRef = useRef(measured)
+  measuredRef.current = measured
+  // marquee in progress: a section touched by the marquee shouldn't get selected
+  const marquee = useRef(false)
+  // section being dragged -> where it started and where its steps started
+  const sectionDrag = useRef<Record<NodeId, { start: XY; members: Record<NodeId, XY> }>>({})
 
   const selected = useMemo(() => new Set(selectedNodeIds), [selectedNodeIds])
   const selectedEdges = useMemo(() => new Set(selectedEdgeIds), [selectedEdgeIds])
@@ -119,8 +127,13 @@ function FlowCanvas() {
       const dims: Record<NodeId, Size> = {}
       const live: Record<NodeId, Size> = {}
       const resized: NodeId[] = []
+      const wfNow = useWorkflowStore.getState().workflow
       for (const c of changes) {
         if (c.type === 'select') {
+          if (c.selected && marquee.current) {
+            const n = wfNow?.nodes.find((x) => x.id === c.id)
+            if (n && isSection(n)) continue
+          }
           nextSel ??= new Set(useWorkflowStore.getState().selectedNodeIds)
           if (c.selected) nextSel.add(c.id)
           else nextSel.delete(c.id)
@@ -134,6 +147,17 @@ function FlowCanvas() {
         }
       }
       if (nextSel) select([...nextSel])
+      // steps inside a dragged section move with it
+      for (const [sid, sd] of Object.entries(sectionDrag.current)) {
+        const p = drag[sid] ?? done[sid]
+        if (!p) continue
+        const target = drag[sid] ? drag : done
+        const dx = p.x - sd.start.x
+        const dy = p.y - sd.start.y
+        for (const [mid, m] of Object.entries(sd.members)) {
+          if (!target[mid]) target[mid] = { x: m.x + dx, y: m.y + dy }
+        }
+      }
       // a resize from the top or left also moves the note; NoteNode commits that with the size
       const moved = Object.fromEntries(
         Object.entries(done).filter(([id]) => !resizingRef.current[id] && !live[id])
@@ -217,7 +241,8 @@ function FlowCanvas() {
   }, [])
 
   const minimapColor = useCallback(
-    (n: StepFlowNode) => CANVAS_KIND_META[n.data.node.kind].color,
+    (n: StepFlowNode) =>
+      n.type === 'section' ? 'rgb(128 128 128 / 0.18)' : CANVAS_KIND_META[n.data.node.kind].color,
     []
   )
   const minimapStroke = useCallback(
@@ -249,6 +274,32 @@ function FlowCanvas() {
         onNodeClick={(_, n) => {
           // a step waiting for the user opens its form
           useRunStore.getState().openHumanInput(n.id)
+        }}
+        onNodeDragStart={(_, _node, dragged) => {
+          const wf = useWorkflowStore.getState().workflow
+          if (!wf) return
+          const ids = new Set(dragged.map((d) => d.id))
+          const next: typeof sectionDrag.current = {}
+          for (const d of dragged) {
+            const n = wf.nodes.find((x) => x.id === d.id)
+            if (!n || !isSection(n)) continue
+            const members: Record<NodeId, XY> = {}
+            for (const mid of sectionMembers(wf, n.id, measuredRef.current)) {
+              const m = wf.nodes.find((x) => x.id === mid)
+              if (m && !ids.has(mid)) members[mid] = { ...m.position }
+            }
+            next[n.id] = { start: { ...n.position }, members }
+          }
+          sectionDrag.current = next
+        }}
+        onNodeDragStop={() => {
+          sectionDrag.current = {}
+        }}
+        onSelectionStart={() => {
+          marquee.current = true
+        }}
+        onSelectionEnd={() => {
+          marquee.current = false
         }}
         onNodeDoubleClick={(_, n) => {
           if (n.type === 'step') useUiStore.getState().setRightPanel('inspector')
