@@ -1,6 +1,7 @@
 import type {
   AiSettings,
   BuildWorkflowRequest,
+  BuildWorkflowResult,
   ModelOption,
   ProviderId,
   ProviderStatus
@@ -91,7 +92,7 @@ export interface AppApi {
     setSettings(patch: Partial<Omit<AiSettings, 'anthropicKeySet'>>): Promise<AiSettings>
     setAnthropicKey(key: string | null): Promise<AiSettings>
     /** Draft (or revise) a workflow with the connected AI. Not saved until the user saves it. */
-    buildWorkflow(req: BuildWorkflowRequest): Promise<{ workflow: Workflow; notes: string }>
+    buildWorkflow(req: BuildWorkflowRequest): Promise<BuildWorkflowResult>
     testProvider(id: ProviderId): Promise<{ ok: boolean; message: string }>
     /** Models to offer in the inspector's dropdown for this provider. */
     models(id: ProviderId): Promise<ModelOption[]>
