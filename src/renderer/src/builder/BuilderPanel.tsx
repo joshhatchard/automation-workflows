@@ -157,7 +157,7 @@ export function BuilderPanel() {
           </div>
         )}
         {proposal && !busy && (
-          <ProposalCard proposal={proposal} onApply={apply} onDiscard={discard} />
+          <ProposalCard proposal={proposal} onApply={() => void apply()} onDiscard={discard} />
         )}
       </div>
 
@@ -244,7 +244,7 @@ function ProposalCard({
   onDiscard
 }: {
   proposal: Proposal
-  onApply(): void
+  onApply(): void | Promise<void>
   onDiscard(): void
 }) {
   const { diff } = proposal
@@ -286,6 +286,52 @@ function ProposalCard({
             </span>
           </li>
         ))}
+        {proposal.newSkills.map((k) => (
+          <li key={`skill:${k.id}`} className="flex items-start gap-1.5">
+            <span
+              className={cn(
+                'shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium',
+                BADGE.added.className
+              )}
+            >
+              New skill
+            </span>
+            <span className="min-w-0">
+              {k.name}
+              {k.description ? <span className="text-fg-3"> · {k.description}</span> : null}
+            </span>
+          </li>
+        ))}
+        {proposal.newTools.map((t) => (
+          <li key={`tool:${t.id}`} className="space-y-0.5" data-testid="builder-new-tool">
+            <div className="flex items-start gap-1.5">
+              <span
+                className={cn(
+                  'shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium',
+                  BADGE.added.className
+                )}
+              >
+                New tool
+              </span>
+              <span className="min-w-0">
+                {t.name}
+                {t.description ? <span className="text-fg-3"> · {t.description}</span> : null}
+              </span>
+            </div>
+            {t.kind === 'command' ? (
+              <div className="rounded bg-warn/10 px-1.5 py-1 text-[10px] text-warn">
+                Runs on your computer:{' '}
+                <code className="select-text break-all font-mono">
+                  {[t.command, ...t.args].join(' ')}
+                </code>
+              </div>
+            ) : (
+              <div className="truncate text-[10px] text-fg-3" title={t.url}>
+                Calls {t.method} <code className="select-text font-mono">{t.url}</code>
+              </div>
+            )}
+          </li>
+        ))}
         {diff.items.length === 0 && edgeCount > 0 && (
           <li className="text-fg-2">
             {edgeCount === 1 ? 'One connection changed.' : `${edgeCount} connections changed.`}
@@ -294,7 +340,8 @@ function ProposalCard({
       </ul>
       <div className="flex gap-1.5">
         <Button variant="ai" className="flex-1" onClick={onApply}>
-          <Check size={13} /> Apply
+          <Check size={13} />{' '}
+          {proposal.newSkills.length || proposal.newTools.length ? 'Save and apply' : 'Apply'}
         </Button>
         <Button variant="ghost" onClick={onDiscard}>
           <X size={13} /> Discard

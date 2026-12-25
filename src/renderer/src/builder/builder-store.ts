@@ -1,5 +1,13 @@
 import { create } from 'zustand'
-import type { NodeId, ProviderId, ProviderStatus, Workflow, WorkflowId } from '@shared/types'
+import type {
+  CustomToolSpec,
+  NodeId,
+  ProviderId,
+  ProviderStatus,
+  Skill,
+  Workflow,
+  WorkflowId
+} from '@shared/types'
 import { api } from '@/lib/api'
 import { useWorkflowStore } from '@/store/workflow-store'
 import { changedSince, diffWorkflows, type WorkflowDiff } from './diff'
@@ -26,6 +34,9 @@ export interface Proposal {
   diff: WorkflowDiff
   /** Everything asked so far for this proposal (follow-ups refine it). */
   prompt: string
+  /** New skills and custom tools the change uses; saved on Apply, before the workflow. */
+  newSkills: Skill[]
+  newTools: CustomToolSpec[]
 }
 
 interface BuilderState {
@@ -49,7 +60,8 @@ interface BuilderState {
   /** Open the chat and ask for a fix for a failed step in the shown run. */
   fixStep(nodeId: NodeId): Promise<void>
   dismissFocus(id: NodeId | null): void
-  apply(): void
+  /** Save any new skills and tools, then put the change on the canvas. */
+  apply(): Promise<void>
   discard(): void
   reset(workflowId: WorkflowId | null): void
 }
@@ -141,7 +153,10 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
       })
       const diff = diffWorkflows(base, res.workflow)
       const reply = res.notes.trim() || 'Here’s a change.'
-      if (kind === 'explain' || diff.empty) {
+      const newSkills = res.newSkills ?? []
+      const newTools = res.newTools ?? []
+      const nothingNew = diff.empty && newSkills.length === 0 && newTools.length === 0
+      if (kind === 'explain' || nothingNew) {
         const note = kind === 'build' ? '\n\nThat doesn’t change anything, though.' : ''
         // an explanation leaves any waiting change where it was
         set((s) => ({
@@ -151,7 +166,16 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
         return
       }
       set((s) => ({
-        proposal: { workflowId: base.id, base, workflow: res.workflow, notes: reply, diff, prompt },
+        proposal: {
+          workflowId: base.id,
+          base,
+          workflow: res.workflow,
+          notes: reply,
+          diff,
+          prompt,
+          newSkills,
+          newTools
+        },
         messages: [...s.messages, msg('ai', reply)]
       }))
     } catch (e) {
@@ -179,9 +203,9 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
     })
   },
 
-  apply() {
+  async apply() {
     const p = get().proposal
-    if (!p) return
+    if (!p || get().busy) return
     const wfStore = useWorkflowStore.getState()
     const current = wfStore.workflow
     if (!current || current.id !== p.workflowId) {
@@ -203,6 +227,39 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
       }))
       return
     }
+    if (p.newSkills.length || p.newTools.length) {
+      set({ busy: true })
+      try {
+        for (const skill of p.newSkills) await api.skills.save(skill)
+        for (const tool of p.newTools) await api.tools.saveCustom(tool)
+      } catch (e) {
+        set((s) => ({
+          busy: false,
+          messages: [
+            ...s.messages,
+            msg(
+              'system',
+              `Couldn’t save the new skill or tool, so nothing changed: ${errorText(e)}`
+            )
+          ]
+        }))
+        return
+      }
+      set({ busy: false })
+      // the workflow may have been edited while saving
+      if (changedSince(p.base, useWorkflowStore.getState().workflow ?? p.base)) {
+        set((s) => ({
+          messages: [
+            ...s.messages,
+            msg(
+              'system',
+              'I saved the new skill or tool, but the workflow changed meanwhile, so I didn’t apply the rest. Ask again to redo it.'
+            )
+          ]
+        }))
+        return
+      }
+    }
     wfStore.update(
       (wf) => ({
         ...p.workflow,
@@ -213,7 +270,12 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
       { by: 'ai' }
     )
     if (p.diff.added.length) wfStore.select(p.diff.added)
-    set((s) => ({ proposal: null, messages: [...s.messages, msg('system', 'Applied.')] }))
+    const saved = [
+      ...p.newSkills.map((k) => `the skill “${k.name}”`),
+      ...p.newTools.map((t) => `the tool “${t.name}”`)
+    ]
+    const text = saved.length ? `Applied, and saved ${saved.join(' and ')}.` : 'Applied.'
+    set((s) => ({ proposal: null, messages: [...s.messages, msg('system', text)] }))
   },
 
   discard() {

@@ -33,7 +33,25 @@ vi.mock('@/lib/api', () => ({
         const n = createNode('agent', { label: 'Find reels', position: { x: 320, y: 0 } })
         base.nodes.push(n)
         base.edges.push(createEdge(base.nodes[0]!.id, n.id))
-        return { workflow: base, notes: 'Added a step that finds reels.' }
+        return {
+          workflow: base,
+          notes: 'Added a step that finds reels.',
+          ...(req.prompt.includes('transcribe')
+            ? {
+                newTools: [
+                  {
+                    kind: 'command',
+                    id: 'custom:transcribe',
+                    name: 'Transcribe audio',
+                    description: 'Runs whisper',
+                    command: 'whisper',
+                    args: ['{{input.file}}', '--model', 'base'],
+                    inputSchema: {}
+                  }
+                ]
+              }
+            : {})
+        }
       }
     }
   }
@@ -91,5 +109,19 @@ describe('BuilderPanel', () => {
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'add captions' } })
     fireEvent.click(screen.getByLabelText('Send'))
     await waitFor(() => expect(prompts.at(-1)).toBe('add captions'))
+  })
+
+  it('shows a new command tool with exactly what it runs', async () => {
+    useBuilderStore.setState({ messages: [], proposal: null })
+    useWorkflowStore.getState().select([])
+    render(<BuilderPanel />)
+    fireEvent.change(screen.getByLabelText('Message'), {
+      target: { value: 'transcribe the reels' }
+    })
+    fireEvent.click(screen.getByLabelText('Send'))
+    const tool = await screen.findByTestId('builder-new-tool')
+    expect(tool.textContent).toContain('Transcribe audio')
+    expect(tool.textContent).toContain('Runs on your computer: whisper {{input.file}} --model base')
+    expect(screen.getByText('Save and apply')).toBeTruthy()
   })
 })

@@ -6,6 +6,10 @@ import type { BuildWorkflowRequest, Workflow } from '@shared/types'
 /** Fake main process: an in-memory workflow store and a scripted builder. */
 const saved = new Map<string, Workflow>()
 const buildCalls: BuildWorkflowRequest[] = []
+const savedSkills: unknown[] = []
+const savedTools: unknown[] = []
+let extras: Record<string, unknown> = {}
+let failToolSave = false
 let nextBuild: (base: Workflow, req: BuildWorkflowRequest) => Workflow | Promise<Workflow> = (b) =>
   b
 
@@ -34,7 +38,25 @@ vi.mock('@/lib/api', () => ({
       buildWorkflow: async (req: BuildWorkflowRequest) => {
         buildCalls.push(req)
         const base = saved.get(req.baseWorkflowId!)!
-        return { workflow: await nextBuild(structuredClone(base), req), notes: 'Added a step.' }
+        return {
+          workflow: await nextBuild(structuredClone(base), req),
+          notes: 'Added a step.',
+          ...extras
+        }
+      }
+    },
+    skills: {
+      save: async (s: unknown) => {
+        savedSkills.push(s)
+        return s
+      }
+    },
+    tools: {
+      saveCustom: async (t: unknown) => {
+        if (failToolSave)
+          throw new Error("Error invoking remote method 'tools:saveCustom': Error: Bad URL")
+        savedTools.push(t)
+        return t
       }
     }
   }
@@ -56,6 +78,10 @@ function addsAgent(base: Workflow): Workflow {
 }
 
 beforeEach(() => {
+  savedSkills.length = 0
+  savedTools.length = 0
+  extras = {}
+  failToolSave = false
   saved.clear()
   buildCalls.length = 0
   nextBuild = addsAgent
@@ -213,6 +239,74 @@ describe('builder store', () => {
       text: 'Fix “Write hooks”',
       about: 'Write hooks'
     })
+  })
+
+  it('saves new skills and tools first, then applies the change', async () => {
+    const skill = {
+      id: 'brand-voice',
+      name: 'Brand voice',
+      description: '',
+      instructions: 'x',
+      source: 'user',
+      updatedAt: 'x'
+    }
+    const tool = {
+      kind: 'http',
+      id: 'custom:city-weather',
+      name: 'City weather',
+      description: '',
+      method: 'GET',
+      url: 'https://wttr.in/{{input.city}}',
+      inputSchema: {}
+    }
+    extras = { newSkills: [skill], newTools: [tool] }
+    await useWorkflowStore.getState().create()
+    await useBuilderStore.getState().send('add weather')
+    expect(useBuilderStore.getState().proposal?.newTools).toEqual([tool])
+    await useBuilderStore.getState().apply()
+    expect(savedSkills).toEqual([skill])
+    expect(savedTools).toEqual([tool])
+    expect(useWorkflowStore.getState().workflow!.nodes).toHaveLength(2)
+    expect(useBuilderStore.getState().messages.at(-1)?.text).toBe(
+      'Applied, and saved the skill “Brand voice” and the tool “City weather”.'
+    )
+  })
+
+  it('changes nothing when a new tool can’t be saved', async () => {
+    extras = {
+      newTools: [
+        {
+          kind: 'http',
+          id: 'custom:x',
+          name: 'X',
+          description: '',
+          method: 'GET',
+          url: 'nope',
+          inputSchema: {}
+        }
+      ]
+    }
+    failToolSave = true
+    await useWorkflowStore.getState().create()
+    await useBuilderStore.getState().send('add x')
+    await useBuilderStore.getState().apply()
+    expect(useWorkflowStore.getState().workflow!.nodes).toHaveLength(1)
+    expect(useBuilderStore.getState().proposal).not.toBeNull()
+    expect(useBuilderStore.getState().messages.at(-1)?.text).toBe(
+      'Couldn’t save the new skill or tool, so nothing changed: Bad URL'
+    )
+  })
+
+  it('offers a change that only adds a skill', async () => {
+    nextBuild = (b) => b
+    extras = {
+      newSkills: [
+        { id: 'k', name: 'K', description: '', instructions: 'x', source: 'user', updatedAt: 'x' }
+      ]
+    }
+    await useWorkflowStore.getState().create()
+    await useBuilderStore.getState().send('make a skill')
+    expect(useBuilderStore.getState().proposal?.newSkills).toHaveLength(1)
   })
 
   it('says so when the answer changes nothing', async () => {

@@ -38,7 +38,11 @@ export class ScriptedProvider implements AiProvider {
   }
 }
 
-export function setup(provider: AiProvider, settings: Partial<AiSettings> = {}) {
+export function setup(
+  provider: AiProvider,
+  settings: Partial<AiSettings> = {},
+  extraSkills: { id: string; name: string }[] = []
+) {
   const providers = new Map<ProviderId, AiProvider>([
     [provider.id, provider],
     ['mock', new MockProvider()]
@@ -67,7 +71,14 @@ export function setup(provider: AiProvider, settings: Partial<AiSettings> = {}) 
       instructions: '...',
       source: 'builtin',
       updatedAt: '2026-01-01T00:00:00.000Z'
-    }
+    },
+    ...extraSkills.map((k) => ({
+      ...k,
+      description: '',
+      instructions: '...',
+      source: 'user' as const,
+      updatedAt: '2026-01-01T00:00:00.000Z'
+    }))
   ]
   const skills = { list: async () => skillList } as unknown as SkillStore
   return new AiWorkflowBuilder({ providers: registry, tools, skills })

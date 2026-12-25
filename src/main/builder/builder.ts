@@ -2,7 +2,13 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createWorkflow } from '@shared/factory'
-import type { AiEvent, BuildWorkflowRequest, ModelRef, Workflow } from '@shared/types'
+import type {
+  AiEvent,
+  BuildWorkflowRequest,
+  BuildWorkflowResult,
+  ModelRef,
+  Workflow
+} from '@shared/types'
 import type { ProviderRegistry, SkillStore, ToolRegistry, WorkflowBuilder } from '../services'
 import { draftToPatch, type ConvertResult } from './convert'
 import { DRAFT_JSON_SCHEMA, extractJson, parseDraft, type DraftPatch } from './draft'
@@ -19,9 +25,7 @@ export interface AiWorkflowBuilderDeps {
 }
 
 /** A build result plus the same change as ops (for tests, logs and a later "explain" view). */
-export interface BuildResult {
-  workflow: Workflow
-  notes: string
+export interface BuildResult extends BuildWorkflowResult {
   patch: ConvertResult['patch']
 }
 
@@ -100,7 +104,9 @@ export class AiWorkflowBuilder implements WorkflowBuilder {
     return {
       workflow: result.workflow,
       notes: [summary, ...result.notes].join('\n'),
-      patch: result.patch
+      patch: result.patch,
+      ...(result.newSkills.length ? { newSkills: result.newSkills } : {}),
+      ...(result.newTools.length ? { newTools: result.newTools } : {})
     }
   }
 

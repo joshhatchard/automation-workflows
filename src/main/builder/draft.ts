@@ -33,6 +33,25 @@ export const draftOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('connect'), from: z.string().min(1), to: z.string().min(1) }),
   z.object({ op: z.literal('disconnect'), from: z.string().min(1), to: z.string().min(1) }),
   z.object({
+    op: z.literal('addSkill'),
+    name: z.string().min(1),
+    description: z.string().default(''),
+    instructions: z.string().min(1)
+  }),
+  z.object({
+    op: z.literal('addTool'),
+    toolKind: z.enum(['http', 'command']),
+    name: z.string().min(1),
+    description: z.string().default(''),
+    method: z.enum(['GET', 'POST']).optional(),
+    url: z.string().optional(),
+    headers: z.record(z.string(), z.string()).optional(),
+    bodyTemplate: z.string().optional(),
+    command: z.string().optional(),
+    args: z.array(z.string()).optional(),
+    inputSchema: config.optional()
+  }),
+  z.object({
     op: z.literal('setMeta'),
     name: z.string().optional(),
     description: z.string().optional(),
@@ -70,7 +89,16 @@ export const DRAFT_JSON_SCHEMA: Record<string, unknown> = {
         properties: {
           op: {
             type: 'string',
-            enum: ['addNode', 'updateNode', 'removeNode', 'connect', 'disconnect', 'setMeta']
+            enum: [
+              'addNode',
+              'updateNode',
+              'removeNode',
+              'connect',
+              'disconnect',
+              'addSkill',
+              'addTool',
+              'setMeta'
+            ]
           },
           kind: { type: 'string', enum: [...NODE_KINDS] },
           key: { type: 'string' },
@@ -82,7 +110,16 @@ export const DRAFT_JSON_SCHEMA: Record<string, unknown> = {
           disabled: { type: 'boolean' },
           name: { type: 'string' },
           icon: { type: 'string' },
-          config: { type: 'object' }
+          config: { type: 'object' },
+          instructions: { type: 'string' },
+          toolKind: { type: 'string', enum: ['http', 'command'] },
+          method: { type: 'string', enum: ['GET', 'POST'] },
+          url: { type: 'string' },
+          headers: { type: 'object' },
+          bodyTemplate: { type: 'string' },
+          command: { type: 'string' },
+          args: { type: 'array', items: { type: 'string' } },
+          inputSchema: { type: 'object' }
         }
       }
     }

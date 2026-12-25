@@ -1,10 +1,20 @@
 import { createEdge, defaultConfig } from '@shared/factory'
 import { validateWorkflow, wouldCreateCycle } from '@shared/graph'
-import { newId } from '@shared/ids'
+import { newId, nowIso } from '@shared/ids'
 import { KEY_PATTERN, slugifyKey, uniqueKey } from '@shared/keys'
 import { applyPatch, type WorkflowOp, type WorkflowPatch } from '@shared/patch'
 import { workflowNodeSchema } from '@shared/schema'
-import type { ModelRef, NodeId, Skill, ToolDefinition, Workflow, WorkflowNode } from '@shared/types'
+import type {
+  CustomToolSpec,
+  ModelRef,
+  NodeId,
+  Skill,
+  ToolDefinition,
+  Workflow,
+  WorkflowNode
+} from '@shared/types'
+import { skillIdFrom } from '../skills/store'
+import { normaliseCustomSpec } from '../tools/custom'
 import type { DraftOp, DraftPatch } from './draft'
 import { layoutNewNodes } from './layout'
 
@@ -23,7 +33,13 @@ export interface ConvertResult {
   /** Things we fixed up on the way (renamed keys, unknown tools dropped). */
   notes: string[]
   addedNodeIds: NodeId[]
+  /** Skills the change adds. Not saved: the user approves them with Apply. */
+  newSkills: Skill[]
+  /** Custom tools the change adds. Not saved: the user approves them with Apply. */
+  newTools: CustomToolSpec[]
 }
+
+const SECRET_HEADER = /authorization|api[-_]?key|token|secret|cookie/i
 
 const PROVIDERS = new Set(['claude-code', 'codex', 'anthropic', 'mock'])
 
@@ -35,8 +51,12 @@ const PROVIDERS = new Set(['claude-code', 'codex', 'anthropic', 'mock'])
 export function draftToPatch(
   base: Workflow,
   draft: DraftPatch,
-  ctx: ConvertContext
+  input: ConvertContext
 ): ConvertResult {
+  // Copies, so skills and tools added by this draft can be used by its later ops.
+  const ctx: ConvertContext = { ...input, tools: [...input.tools], skills: [...input.skills] }
+  const newSkills: Skill[] = []
+  const newTools: CustomToolSpec[] = []
   let working = base
   const ops: WorkflowOp[] = []
   const errors: string[] = []
@@ -94,6 +114,7 @@ export function draftToPatch(
           return
         }
         const node = parsed.data as WorkflowNode
+        if (node.kind === 'tool') node.config.toolId = toolIdFor(node.config.toolId, ctx)
         if (node.kind === 'tool' && !ctx.tools.some((t) => t.id === node.config.toolId)) {
           errors.push(
             `${where} "${op.label}": "${node.config.toolId}" isn't one of the available tools.`
@@ -156,6 +177,50 @@ export function draftToPatch(
         for (const e of edges) push({ op: 'removeEdge', id: e.id })
         return
       }
+      case 'addSkill': {
+        const id = skillIdFrom(op.name)
+        if (ctx.skills.some((k) => k.id === id)) {
+          notes.push(`Used the skill you already have called "${op.name}".`)
+          return
+        }
+        const skill: Skill = {
+          id,
+          name: op.name.trim(),
+          description: op.description.trim(),
+          instructions: op.instructions.trim(),
+          source: 'user',
+          updatedAt: nowIso()
+        }
+        newSkills.push(skill)
+        ctx.skills.push(skill)
+        return
+      }
+      case 'addTool': {
+        const { op: _op, toolKind, ...rest } = op
+        let spec: CustomToolSpec
+        try {
+          spec = normaliseCustomSpec({ ...rest, kind: toolKind, id: '' })
+        } catch (e) {
+          errors.push(`${where} "${op.name}": ${(e as Error).message}`)
+          return
+        }
+        const secret = Object.entries(spec.kind === 'http' ? (spec.headers ?? {}) : {}).find(
+          ([k, v]) => SECRET_HEADER.test(k) && v.trim() && !v.includes('{{')
+        )
+        if (secret) {
+          errors.push(
+            `${where} "${op.name}": don't put a key or token in the "${secret[0]}" header. Leave it out and say in the summary that the user needs to add one.`
+          )
+          return
+        }
+        if (ctx.tools.some((t) => t.id === spec.id)) {
+          notes.push(`Used the tool you already have called "${op.name}".`)
+          return
+        }
+        newTools.push(spec)
+        ctx.tools.push({ id: spec.id, name: spec.name })
+        return
+      }
       case 'setMeta': {
         const meta = metaOp(op)
         if (meta) push(meta)
@@ -193,8 +258,16 @@ export function draftToPatch(
     workflow: working,
     errors,
     notes,
-    addedNodeIds: added
+    addedNodeIds: added,
+    newSkills,
+    newTools
   }
+}
+
+/** A tool step may name its tool by name ("Fetch web page"); turn that into the id. */
+function toolIdFor(value: string, ctx: ConvertContext): string {
+  if (ctx.tools.some((t) => t.id === value)) return value
+  return ctx.tools.find((t) => t.name.toLowerCase() === value.toLowerCase())?.id ?? value
 }
 
 function metaOp(op: Extract<DraftOp, { op: 'setMeta' }>): WorkflowOp | null {
