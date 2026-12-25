@@ -1,7 +1,15 @@
 import { Braces, Maximize2, X } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent
+} from 'react'
 import type { NodeId } from '@shared/types'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { useWorkflowStore } from '@/store/workflow-store'
 import { insertRef, lintTemplate, templateVariables, type TemplateVar } from './lib/variables'
 import { Notice, TextArea, TextInput } from './ui'
@@ -125,6 +133,7 @@ export function TemplateEditor({
 function VariablePicker({ vars, onPick }: { vars: TemplateVar[]; onPick(v: TemplateVar): void }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [active, setActive] = useState(0)
   const box = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -146,6 +155,26 @@ function VariablePicker({ vars, onPick }: { vars: TemplateVar[]; onPick(v: Templ
     ? vars.filter((v) => `${v.group} ${v.label} ${v.ref}`.toLowerCase().includes(q))
     : vars
   const groups = [...new Set(shown.map((v) => v.group))]
+  // keyboard order follows the grouped display order
+  const ordered = groups.flatMap((g) => shown.filter((v) => v.group === g))
+  const current = Math.min(active, Math.max(ordered.length - 1, 0))
+  const pick = (v: TemplateVar) => {
+    onPick(v)
+    setOpen(false)
+    setQuery('')
+    setActive(0)
+  }
+  const onSearchKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      const next = e.key === 'ArrowDown' ? current + 1 : current - 1
+      setActive(Math.max(0, Math.min(next, ordered.length - 1)))
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      const v = ordered[current]
+      if (v) pick(v)
+    }
+  }
 
   return (
     <div className="relative" ref={box}>
@@ -168,8 +197,14 @@ function VariablePicker({ vars, onPick }: { vars: TemplateVar[]; onPick(v: Templ
           <TextInput
             autoFocus
             placeholder="Search variables"
+            aria-label="Search variables"
+            aria-activedescendant={ordered[current] ? optionId(ordered[current].ref) : undefined}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={onSearchKey}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setActive(0)
+            }}
             className="mb-1"
           />
           {groups.length === 0 && <p className="px-2 py-2 text-[11px] text-fg-3">Nothing found.</p>}
@@ -180,23 +215,31 @@ function VariablePicker({ vars, onPick }: { vars: TemplateVar[]; onPick(v: Templ
               </div>
               {shown
                 .filter((v) => v.group === g)
-                .map((v) => (
-                  <button
-                    key={v.ref}
-                    role="option"
-                    aria-selected={false}
-                    className="block w-full rounded px-2 py-1 text-left hover:bg-panel-2"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      onPick(v)
-                      setOpen(false)
-                      setQuery('')
-                    }}
-                  >
-                    <span className="block text-xs text-fg">{v.label}</span>
-                    <span className="block truncate font-mono text-[10px] text-fg-3">{`{{${v.ref}}}`}</span>
-                  </button>
-                ))}
+                .map((v) => {
+                  const isActive = ordered[current]?.ref === v.ref
+                  return (
+                    <button
+                      key={v.ref}
+                      id={optionId(v.ref)}
+                      role="option"
+                      tabIndex={-1}
+                      aria-selected={isActive}
+                      className={cn(
+                        'block w-full rounded px-2 py-1 text-left hover:bg-panel-2',
+                        isActive && 'bg-panel-2'
+                      )}
+                      ref={(el) => {
+                        if (isActive) el?.scrollIntoView?.({ block: 'nearest' })
+                      }}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => setActive(ordered.indexOf(v))}
+                      onClick={() => pick(v)}
+                    >
+                      <span className="block text-xs text-fg">{v.label}</span>
+                      <span className="block truncate font-mono text-[10px] text-fg-3">{`{{${v.ref}}}`}</span>
+                    </button>
+                  )
+                })}
             </div>
           ))}
         </div>
@@ -265,3 +308,5 @@ function ExpandedEditor({
     </div>
   )
 }
+
+const optionId = (ref: string) => `insp-var-${ref.replace(/[^a-z0-9_-]/gi, '-')}`

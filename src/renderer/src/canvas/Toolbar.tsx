@@ -1,5 +1,6 @@
 import { useViewport } from '@xyflow/react'
 import {
+  Frame,
   Hand,
   Maximize,
   Minus,
@@ -115,6 +116,12 @@ export function ToolPill({ actions }: { actions: CanvasActions }) {
           label="Note"
           hint="N"
           onClick={() => actions.addAtCenter('note')}
+        />
+        <ToolButton
+          icon={Frame}
+          label="Section"
+          hint="Shift+S: puts the selected steps in a section"
+          onClick={actions.frameSelection}
         />
         <HDivider />
         <ToolButton

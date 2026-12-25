@@ -140,7 +140,10 @@ export function createApiHandlers(s: Services, shell: ShellHooks): ApiHandlers {
     tools: {
       list: () => s.tools.list(),
       saveCustom: (spec) => s.tools.saveCustom(spec),
+      getCustom: (id) => s.tools.getCustom(id),
       deleteCustom: (id) => s.tools.deleteCustom(id),
+      test: (id, input) => s.tools.test(id, input),
+      rescan: () => s.tools.rescan(),
       mcpServers: () => s.tools.mcpServers(),
       saveMcpServer: (c) => s.tools.saveMcpServer(c),
       deleteMcpServer: (id) => s.tools.deleteMcpServer(id)
