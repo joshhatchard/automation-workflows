@@ -11,6 +11,10 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.{ts,tsx}'],
     // Renderer tests opt in with a `// @vitest-environment jsdom` first line.
-    environment: 'node'
+    environment: 'node',
+    // Engine, storage and template dry-run tests do real file work; CI runners under
+    // full parallel load can take longer than the 5s default (seen on PR #61).
+    testTimeout: 20_000,
+    hookTimeout: 20_000
   }
 })
