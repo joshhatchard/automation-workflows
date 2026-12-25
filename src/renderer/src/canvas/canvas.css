@@ -1,0 +1,195 @@
+/* Canvas look. Colours come from the app tokens in styles.css, so dark and light both work. */
+
+.fb-canvas .react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: var(--text-3);
+  --xy-edge-stroke-selected: var(--accent);
+  --xy-edge-stroke-width: 1.5;
+  --xy-connectionline-stroke: var(--accent);
+  --xy-connectionline-stroke-width: 1.5;
+  --xy-handle-background-color: var(--panel);
+  --xy-handle-border-color: var(--text-3);
+  --xy-selection-background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+  --xy-selection-border: 1px solid var(--accent);
+  --xy-minimap-background-color: var(--panel);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--bg) 60%, transparent);
+  --xy-minimap-mask-stroke-color: var(--accent);
+  --xy-minimap-mask-stroke-width: 1;
+  --xy-node-boxshadow-selected: none;
+  --xy-node-border-radius: 12px;
+}
+
+.fb-canvas.fb-hand .react-flow__pane {
+  cursor: grab;
+}
+.fb-canvas.fb-hand .react-flow__pane.dragging {
+  cursor: grabbing;
+}
+
+/* ---- step card ---- */
+.fb-step {
+  border-color: var(--border);
+}
+.fb-step:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+}
+.fb-step.fb-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.fb-step.fb-tone-running,
+.fb-step.fb-tone-waiting,
+.fb-step.fb-tone-done,
+.fb-step.fb-tone-failed {
+  border-color: var(--tone);
+}
+.fb-step.fb-tone-running {
+  box-shadow:
+    0 0 0 1px var(--tone),
+    0 0 18px -4px var(--tone);
+}
+.fb-step.fb-tone-waiting {
+  animation: fb-pulse 1.6s ease-in-out infinite;
+}
+.fb-step.fb-tone-muted {
+  opacity: 0.6;
+}
+.fb-step.fb-selected.fb-tone-running,
+.fb-step.fb-selected.fb-tone-waiting,
+.fb-step.fb-selected.fb-tone-done,
+.fb-step.fb-selected.fb-tone-failed {
+  box-shadow:
+    0 0 0 1px var(--tone),
+    0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.fb-pill {
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+}
+
+.fb-shimmer {
+  background-image: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--tone) 14%, transparent) 30%,
+    color-mix(in srgb, var(--tone) 40%, transparent) 50%,
+    color-mix(in srgb, var(--tone) 14%, transparent) 70%
+  );
+  background-size: 200% 100%;
+  animation: fb-shimmer 1.2s linear infinite;
+}
+
+.fb-caret {
+  display: inline-block;
+  width: 5px;
+  height: 11px;
+  margin-left: 2px;
+  vertical-align: -1px;
+  background: var(--accent);
+  animation: fb-blink 1s steps(2) infinite;
+}
+
+@keyframes fb-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@keyframes fb-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1px var(--tone);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px var(--tone),
+      0 0 0 5px color-mix(in srgb, var(--tone) 25%, transparent);
+  }
+}
+@keyframes fb-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fb-shimmer,
+  .fb-step.fb-tone-waiting,
+  .fb-caret {
+    animation: none;
+  }
+}
+
+/* ---- handles and "+" ---- */
+.fb-canvas .react-flow__handle.fb-handle {
+  width: 10px;
+  height: 10px;
+  border-width: 1.5px;
+  transition:
+    transform 0.1s,
+    border-color 0.1s;
+}
+.fb-canvas .react-flow__handle.fb-handle:hover,
+.fb-canvas .react-flow__handle.fb-handle.connectingto {
+  border-color: var(--accent);
+  transform: translate(var(--tx, 0), -50%) scale(1.3);
+}
+.fb-canvas .react-flow__handle-left.fb-handle {
+  --tx: -50%;
+}
+.fb-canvas .react-flow__handle-right.fb-handle {
+  --tx: 50%;
+}
+.fb-canvas .react-flow__node.selected .fb-add {
+  opacity: 1;
+}
+
+/* ---- notes ---- */
+.fb-note {
+  background: #fff4b8;
+  color: #3d3500;
+  border: 1px solid #f0dc7a;
+}
+:root:not(.light) .fb-note {
+  background: #4a4318;
+  color: #fff6c7;
+  border-color: #6b6127;
+}
+.fb-note.fb-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.fb-canvas .fb-resize-line {
+  border-color: var(--accent);
+}
+.fb-canvas .fb-resize-handle {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--panel);
+  border: 1.5px solid var(--accent);
+}
+
+/* ---- edges during a run ---- */
+.fb-canvas .react-flow__edge.fb-edge-active .react-flow__edge-path {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.fb-canvas .react-flow__edge.fb-edge-done .react-flow__edge-path {
+  stroke: var(--ok);
+}
+.fb-canvas .react-flow__edge.fb-edge-muted .react-flow__edge-path {
+  stroke-dasharray: 4 4;
+  opacity: 0.5;
+}
+
+/* ---- minimap ---- */
+.fb-canvas .react-flow__minimap.fb-minimap {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+}

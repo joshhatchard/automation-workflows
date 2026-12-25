@@ -72,7 +72,13 @@ export function draftToPatch(
         if (op.key && key !== op.key) notes.push(`Named the new step "${op.label}" ${key}.`)
         const defaults: Record<string, unknown> = { ...defaultConfig(op.kind) }
         if (op.kind === 'agent') defaults.model = ctx.defaultModel
-        const config = fixConfig(op.kind, { ...defaults, ...(op.config ?? {}) }, ctx, notes)
+        const config = fixConfig(
+          op.kind,
+          { ...defaults, ...(op.config ?? {}) },
+          ctx.defaultModel,
+          ctx,
+          notes
+        )
         const candidate = {
           id: newId(),
           kind: op.kind,
@@ -112,7 +118,15 @@ export function draftToPatch(
         if (op.description !== undefined) changes.description = op.description
         if (op.disabled !== undefined) changes.disabled = op.disabled
         if (op.config) {
-          const merged = fixConfig(node.kind, { ...node.config, ...op.config }, ctx, notes)
+          // A bare model name ("sonnet") keeps the step's current provider.
+          const current = node.kind === 'agent' ? node.config.model : ctx.defaultModel
+          const merged = fixConfig(
+            node.kind,
+            { ...node.config, ...op.config },
+            { provider: current.provider },
+            ctx,
+            notes
+          )
           changes.config = merged as WorkflowNode['config']
         }
         const parsed = workflowNodeSchema.safeParse({ ...node, ...changes })
@@ -195,6 +209,7 @@ function metaOp(op: Extract<DraftOp, { op: 'setMeta' }>): WorkflowOp | null {
 function fixConfig(
   kind: WorkflowNode['kind'],
   config: Record<string, unknown>,
+  fallback: ModelRef,
   ctx: ConvertContext,
   notes: string[]
 ): Record<string, unknown> {
@@ -202,9 +217,9 @@ function fixConfig(
   const out = { ...config }
   const model = out.model as Partial<ModelRef> | string | undefined
   if (typeof model === 'string') {
-    out.model = { ...ctx.defaultModel, model }
+    out.model = model.trim() ? { provider: fallback.provider, model: model.trim() } : fallback
   } else if (!model || !model.provider || !PROVIDERS.has(model.provider)) {
-    out.model = { ...ctx.defaultModel, ...(model?.model ? { model: model.model } : {}) }
+    out.model = model?.model ? { provider: fallback.provider, model: model.model } : fallback
   }
   out.tools = pickKnown(out.tools, ctx.tools, 'tool', notes)
   out.skills = pickKnown(out.skills, ctx.skills, 'skill', notes)

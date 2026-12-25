@@ -1,0 +1,134 @@
+{
+  "summary": "Built a reels workflow: it finds viral reels in your niche, lets you pick the best 5, breaks down their hooks, then writes hooks and scripts for your account and saves them.",
+  "ops": [
+    {
+      "op": "setMeta",
+      "name": "Viral reels to scripts",
+      "icon": "🎬",
+      "description": "Find viral reels, pick the best, learn their hooks and get scripts to film."
+    },
+    {
+      "op": "updateNode",
+      "key": "start",
+      "config": {
+        "type": "manual",
+        "inputs": [
+          {
+            "key": "niche",
+            "label": "Your niche",
+            "type": "text",
+            "required": true,
+            "placeholder": "e.g. design students"
+          },
+          { "key": "account", "label": "Your account handle or bio", "type": "longtext" },
+          {
+            "key": "references",
+            "label": "Reels you already like (optional)",
+            "type": "longtext",
+            "help": "Paste links, one per line."
+          }
+        ]
+      }
+    },
+    {
+      "op": "addNode",
+      "kind": "agent",
+      "key": "find_reels",
+      "label": "Find viral reels",
+      "after": "start",
+      "config": {
+        "instructions": "You are a short-form video researcher. Find 15 recent viral Instagram Reels or TikToks in the niche \"{{trigger.niche}}\". Use the reference links as a guide to style: {{trigger.references}}. For each, give the title, the link and one line on why it went viral. Only include videos with a working link.",
+        "outputFormat": "json",
+        "jsonSchema": {
+          "type": "object",
+          "properties": {
+            "reels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": { "type": "string" },
+                  "url": { "type": "string" },
+                  "why": { "type": "string" }
+                },
+                "required": ["title", "url"]
+              }
+            }
+          },
+          "required": ["reels"]
+        },
+        "tools": ["web_search", "web_fetch"],
+        "maxTurns": 12
+      }
+    },
+    {
+      "op": "addNode",
+      "kind": "human",
+      "key": "pick_reels",
+      "label": "Pick the best 5",
+      "after": "find_reels",
+      "config": {
+        "instructions": "Pick the 5 reels you'd most like to learn from.",
+        "fields": [
+          {
+            "key": "chosen",
+            "label": "Reels to study",
+            "type": "multichoice",
+            "required": true,
+            "optionsFrom": "{{steps.find_reels.json.reels}}"
+          }
+        ]
+      }
+    },
+    {
+      "op": "addNode",
+      "kind": "agent",
+      "key": "break_down_hooks",
+      "label": "Break down the hooks",
+      "after": "pick_reels",
+      "config": {
+        "instructions": "For each chosen reel, watch or read it and write down the hook (first 3 seconds): the exact words, what's on screen, and why it stops the scroll. Keep each to 3 short bullets.",
+        "inputTemplate": "{{steps.pick_reels.text}}",
+        "outputFormat": "markdown",
+        "tools": ["web_fetch"]
+      }
+    },
+    {
+      "op": "addNode",
+      "kind": "agent",
+      "key": "write_hooks",
+      "label": "Write hooks for my account",
+      "after": "break_down_hooks",
+      "config": {
+        "instructions": "Using the hook patterns below, write 10 new hooks for an account about {{trigger.niche}} ({{trigger.account}}). One line each, under 12 words, in a casual first-person voice.",
+        "outputFormat": "markdown",
+        "skills": ["hook-writing"]
+      }
+    },
+    {
+      "op": "addNode",
+      "kind": "agent",
+      "key": "write_scripts",
+      "label": "Write scripts",
+      "after": "write_hooks",
+      "config": {
+        "instructions": "Turn the 5 strongest hooks into 30 to 40 second scripts. For each: the hook line, 3 to 5 beats with what's said and shown, and a closing line. Plain markdown, one script per heading.",
+        "outputFormat": "markdown",
+        "saveAs": "scripts.md"
+      }
+    },
+    {
+      "op": "addNode",
+      "kind": "output",
+      "key": "save_pack",
+      "label": "Save content pack",
+      "after": "write_scripts",
+      "config": {
+        "template": "# Hooks\n\n{{steps.write_hooks.text}}\n\n# Scripts\n\n{{steps.write_scripts.text}}",
+        "format": "markdown",
+        "fileName": "content-pack.md"
+      }
+    },
+    { "op": "connect", "from": "write_hooks", "to": "save_pack" }
+  ]
+}

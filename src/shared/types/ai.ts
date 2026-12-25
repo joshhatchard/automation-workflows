@@ -74,10 +74,30 @@ export type ToolCallExecutor = (
   input: unknown
 ) => Promise<{ ok: boolean; content: string }>
 
+/** A model the inspector can offer for a provider. */
+export interface ModelOption {
+  /** Passed as AiRequest.model. '' means the provider's own default. */
+  id: string
+  label: string
+  description?: string
+}
+
+export interface ProviderTestResult {
+  ok: boolean
+  message: string
+}
+
 export interface AiProvider {
   readonly id: ProviderId
   readonly label: string
   detect(): Promise<ProviderStatus>
+  /**
+   * End-to-end check behind "Test connection": a tiny real call for CLIs, a
+   * free API call for keys. Optional; the registry falls back to detect().
+   */
+  test?(): Promise<ProviderTestResult>
+  /** Models to offer in a dropdown. Optional; users can still type any model name. */
+  models?(): Promise<ModelOption[]>
   run(
     req: AiRequest,
     opts: { signal: AbortSignal; executeTool?: ToolCallExecutor }
