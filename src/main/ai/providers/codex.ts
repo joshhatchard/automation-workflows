@@ -14,7 +14,8 @@ import type {
 import { BRIDGE_SERVER_NAME, type BridgeSession, type ToolBridge } from '../bridge/tool-bridge'
 import { childEnv, findBinary } from '../cli/find-binary'
 import { runToEnd, spawnProcess, stderrTail, type Spawner } from '../cli/process'
-import { composePrompt, parseJsonAnswer, partitionTools, summarize } from '../shared'
+import { composePrompt, inlineSkills, parseJsonAnswer, partitionTools, summarize } from '../shared'
+import { classifyLimit, friendlyTime, parseResetTime } from '../limits'
 
 /**
  * Runs the user's own installed Codex CLI non-interactively:
@@ -95,7 +96,9 @@ export function codexPrompt(req: AiRequest): string {
   const extra: string[] = []
   if (req.outputFormat === 'json' && !req.jsonSchema)
     extra.push('Reply with valid JSON only: no prose and no code fences.')
-  const system = [req.system?.trim(), ...extra].filter(Boolean).join('\n\n')
+  const system = [inlineSkills(req.system, req.skills)?.trim(), ...extra]
+    .filter(Boolean)
+    .join('\n\n')
   return composePrompt(system || undefined, req.prompt)
 }
 
@@ -278,17 +281,18 @@ export class CodexStreamParser {
   }
 
   finish(info: { code: number | null; aborted: boolean; stderr: string }): AiEvent[] {
-    if (info.aborted) return [{ type: 'error', message: 'Cancelled' }]
-    if (this.fatal) return [{ type: 'error', message: explainCodexError(this.fatal) }]
+    if (info.aborted) return [{ type: 'error', message: 'Cancelled', code: 'cancelled' }]
+    if (this.fatal) return [explainCodexError(this.fatal)]
     if (!this.messages) {
       const tail = stderrTail(info.stderr)
       return [
-        {
-          type: 'error',
-          message: tail
-            ? explainCodexError(tail)
-            : `Codex stopped without an answer (exit code ${info.code ?? 'unknown'}).`
-        }
+        tail
+          ? explainCodexError(tail)
+          : {
+              type: 'error',
+              code: 'other',
+              message: `Codex stopped without an answer (exit code ${info.code ?? 'unknown'}).`
+            }
       ]
     }
     const usage = this.usage ?? {}
@@ -312,10 +316,26 @@ export class CodexStreamParser {
   }
 }
 
-export function explainCodexError(message: string): string {
+export function explainCodexError(message: string): Extract<AiEvent, { type: 'error' }> {
   if (/not logged in|unauthori[sz]ed|\b401\b|codex login|please (log|sign) in/i.test(message))
-    return NOT_SIGNED_IN
-  return `Codex: ${message}`
+    return { type: 'error', code: 'not_signed_in', message: NOT_SIGNED_IN }
+  const code = classifyLimit(message)
+  if (code === 'usage_limit') {
+    const retryAt = parseResetTime(message)
+    return {
+      type: 'error',
+      code,
+      ...(retryAt ? { retryAt } : {}),
+      message: `Codex has used up your plan’s limit.${retryAt ? ` You can try again at ${friendlyTime(retryAt)}.` : ''} You can carry on after that, or turn on using your API key when a plan runs out in Settings.`
+    }
+  }
+  if (code === 'rate_limit')
+    return {
+      type: 'error',
+      code,
+      message: 'Codex is limiting requests right now. Try this step again in a few minutes.'
+    }
+  return { type: 'error', code: 'other', message: `Codex: ${message}` }
 }
 
 export class CodexProvider implements AiProvider {

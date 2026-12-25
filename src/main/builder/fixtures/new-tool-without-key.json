@@ -1,0 +1,14 @@
+{
+  "summary": "Added a trends lookup. It needs your API key: add it in Tools before running.",
+  "ops": [
+    {
+      "op": "addTool",
+      "toolKind": "http",
+      "name": "Trends",
+      "description": "Trending sounds.",
+      "method": "GET",
+      "url": "https://api.example.com/trends",
+      "inputSchema": { "type": "object", "properties": {} }
+    }
+  ]
+}

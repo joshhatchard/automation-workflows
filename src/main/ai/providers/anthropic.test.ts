@@ -280,6 +280,32 @@ describe('AnthropicProvider', () => {
     ).toBeGreaterThan(1)
   })
 
+  it('marks rate limits with when to retry, and inlines skills', async () => {
+    const limited = new Anthropic.RateLimitError(
+      429,
+      { type: 'error' },
+      'rate limited',
+      new Headers({ 'retry-after': '30' })
+    )
+    const api: AnthropicApi = {
+      stream() {
+        throw limited
+      },
+      listModels: async () => []
+    }
+    const end = (await run(withKey(api), {})).at(-1)
+    expect(end).toMatchObject({ type: 'error', code: 'rate_limit', retryAt: expect.any(String) })
+
+    const { api: ok, requests } = fakeApi([
+      { message: msg([{ type: 'text', text: 'x' }], 'end_turn') }
+    ])
+    await run(withKey(ok), {
+      system: 'Be brief.',
+      skills: [{ id: 's', name: 'Hooks', description: '', instructions: 'Write hooks.' }]
+    })
+    expect(requests[0]!.system).toBe('Be brief.\n\n# Skills\n\n## Hooks\n\nWrite hooks.')
+  })
+
   it('turns stream failures into an error event', async () => {
     const api: AnthropicApi = {
       stream() {
@@ -289,6 +315,7 @@ describe('AnthropicProvider', () => {
     }
     expect((await run(withKey(api), {})).at(-1)).toEqual({
       type: 'error',
+      code: 'other',
       message: 'Couldn’t reach the Anthropic API. Check your internet connection.'
     })
   })

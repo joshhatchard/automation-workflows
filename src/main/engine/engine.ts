@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { descendants, topoSort, validateWorkflow } from '@shared/graph'
+import { ancestors, descendants, topoSort, validateWorkflow } from '@shared/graph'
 import { newId, nowIso } from '@shared/ids'
 import { resolveModelRef } from '@shared/model-ref'
 import { formatDuration, formatStats, stepStats } from '@shared/stats'
@@ -67,6 +67,9 @@ interface LiveRun {
   /** Steps paused by a plan limit that try again by themselves at the reset time. */
   resumeTimers?: Map<NodeId, ReturnType<typeof setTimeout>>
 }
+
+/** StartRunOptions plus what the trigger manager passes (not part of AppApi yet). */
+export type EngineStartOptions = StartRunOptions & { trigger?: Run['trigger'] }
 
 type ReadyGate = { kind: 'ready'; active: NodeId[]; error?: string }
 type Gate = { kind: 'wait' } | { kind: 'blocked' } | { kind: 'off-branch' } | ReadyGate
@@ -165,7 +168,7 @@ export class DagRunEngine implements RunEngine {
 
   // ---------------------------------------------------------------- public API
 
-  async start(workflow: Workflow, opts: StartRunOptions = {}): Promise<RunId> {
+  async start(workflow: Workflow, opts: EngineStartOptions = {}): Promise<RunId> {
     const snapshot = clone(workflow)
     if (opts.dryRun) {
       for (const n of snapshot.nodes) if (n.kind === 'agent') n.config.model = { provider: 'mock' }
@@ -179,7 +182,7 @@ export class DagRunEngine implements RunEngine {
       triggerInputs: opts.triggerInputs ?? prev?.triggerInputs,
       startedAt: nowIso(),
       nodes: {},
-      trigger: 'manual'
+      trigger: opts.trigger ?? 'manual'
     }
 
     const order = topoSort(snapshot)
@@ -193,6 +196,13 @@ export class DagRunEngine implements RunEngine {
       tokens: new Map(),
       order: order ?? [],
       saving: Promise.resolve()
+    }
+
+    // Testing a step that isn't a runnable step here (a note, a deleted step) must not fall
+    // back to running the whole workflow.
+    if (opts.testNodeId && !run.nodes[opts.testNodeId]) {
+      run.testNodeId = opts.testNodeId
+      problems.push({ level: 'error', message: "The step to test isn't in this workflow." })
     }
 
     if (!order || problems.length) {
@@ -230,6 +240,49 @@ export class DagRunEngine implements RunEngine {
         const kept = clone(old)
         kept.logs = [...kept.logs, this.entry('info', 'Kept the output from an earlier run.')]
         run.nodes[n.id] = kept
+      }
+    }
+
+    // "Test this step": run only testNodeId. Its earlier steps are filled from the samples,
+    // else an earlier run's outputs, else left empty; every other step is skipped.
+    if (opts.testNodeId && run.nodes[opts.testNodeId]) {
+      run.testNodeId = opts.testNodeId
+      const before = new Set(ancestors(snapshot, opts.testNodeId))
+      for (const n of executable) {
+        if (n.id === opts.testNodeId) continue
+        const st = run.nodes[n.id]!
+        if (!before.has(n.id)) {
+          st.status = 'skipped'
+          st.logs.push(this.entry('info', 'Not part of this test.'))
+          continue
+        }
+        const sample = opts.sampleOutputs?.[n.key]
+        const old = prev?.nodes[n.id]
+        // The start step's output is just its inputs, so build it instead of reusing or emptying it.
+        const kept =
+          n.kind === 'trigger'
+            ? triggerOutput(n, run.triggerInputs)
+            : old?.status === 'succeeded'
+              ? old.output
+              : undefined
+        st.status = 'succeeded'
+        st.output = sample
+          ? { ...sample, artifacts: sample.artifacts ?? [] }
+          : kept
+            ? clone(kept)
+            : { text: '', artifacts: [] }
+        st.logs.push(
+          this.entry(
+            'info',
+            sample
+              ? 'Sample input for a test.'
+              : n.kind === 'trigger'
+                ? 'Start inputs for a test.'
+                : kept
+                  ? 'Kept the output from an earlier run.'
+                  : 'No sample given, so this was left empty.'
+          )
+        )
       }
     }
 
@@ -298,13 +351,16 @@ export class DagRunEngine implements RunEngine {
     if (!live) throw new Error("That run doesn't exist any more.")
     const wf = live.run.workflow
     if (!live.run.nodes[nodeId]) throw new Error("That step isn't part of this run.")
-    const targets = [nodeId, ...descendants(wf, nodeId)].filter((id) => live.run.nodes[id])
+    // In a test run only the tested step runs, so a retry re-runs just that step.
+    const targets = (live.run.testNodeId ? [nodeId] : [nodeId, ...descendants(wf, nodeId)]).filter(
+      (id) => live.run.nodes[id]
+    )
     if (targets.some((id) => live.run.nodes[id]!.status === 'running'))
       throw new Error('That step is still running. Stop the run first, or wait for it.')
 
     // Steps that never got to run because the run was stopped also get another go.
     const reset = new Set(targets)
-    if (this.isTerminal(live.run.status))
+    if (this.isTerminal(live.run.status) && !live.run.testNodeId)
       for (const st of Object.values(live.run.nodes))
         if (st.status === 'cancelled') reset.add(st.nodeId)
 
@@ -502,7 +558,8 @@ export class DagRunEngine implements RunEngine {
         waiting = true
         continue
       }
-      if (!e.condition?.trim()) {
+      // A test runs its step whatever the conditions into it say.
+      if (!e.condition?.trim() || run.testNodeId === id) {
         active.push(e.source)
         continue
       }

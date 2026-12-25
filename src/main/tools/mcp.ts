@@ -71,6 +71,7 @@ export function entryToConfig(id: string, e: McpJsonEntry): McpServerConfig {
     args: e.args,
     env: e.env,
     url: e.url,
+    headers: e.headers,
     enabled: !e.disabled
   }
 }
@@ -90,6 +91,11 @@ export function configToEntry(c: McpServerConfig, previous?: McpJsonEntry): McpJ
   if (c.transport === 'http') {
     entry.type = previous?.type === 'sse' ? 'sse' : 'http'
     entry.url = c.url
+    // Headers from the form win; leaving them out keeps the saved ones.
+    if (c.headers !== undefined) {
+      if (Object.keys(c.headers).length) entry.headers = c.headers
+      else delete entry.headers
+    }
   } else {
     delete entry.type
     delete entry.headers
