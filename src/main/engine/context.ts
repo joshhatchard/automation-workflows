@@ -21,11 +21,15 @@ export function buildTemplateContext(
   const steps: TemplateContext['steps'] = {}
   for (const n of wf.nodes) {
     const out = run.nodes[n.id]?.output
-    if (out && run.nodes[n.id]?.status === 'succeeded') steps[n.key] = { ...out, label: n.label }
+    // Succeeded steps, plus optional (continueOnError) steps that failed with an empty output,
+    // so references to them resolve to "" instead of being reported missing.
+    if (out) steps[n.key] = { ...out, label: n.label }
   }
   const inputKeys = parents
     .map((id) => wf.nodes.find((n) => n.id === id))
-    .filter((n): n is WorkflowNode => !!n && !!steps[n.key])
+    .filter(
+      (n): n is WorkflowNode => !!n && !!steps[n.key] && run.nodes[n.id]?.status === 'succeeded'
+    )
     .map((n) => n.key)
   return { steps, inputKeys, trigger: run.triggerInputs ?? {}, now }
 }

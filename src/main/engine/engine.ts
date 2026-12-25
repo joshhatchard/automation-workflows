@@ -438,14 +438,16 @@ export class DagRunEngine implements RunEngine {
     for (const e of edges) {
       const src = wf.nodes.find((n) => n.id === e.source)
       const st = run.nodes[e.source]!
-      if (st.status === 'failed' || st.status === 'cancelled') return { kind: 'blocked' }
+      const optionalFailure = st.status === 'failed' && !!src?.continueOnError
+      if ((st.status === 'failed' && !optionalFailure) || st.status === 'cancelled')
+        return { kind: 'blocked' }
       if (st.status === 'skipped') {
         if (src?.disabled)
           active.push(e.source) // turned off: pass straight through
         else if (st.error) return { kind: 'blocked' } // skipped after a failure
         continue // off-branch source: this connection isn't taken
       }
-      if (st.status !== 'succeeded') {
+      if (st.status !== 'succeeded' && !optionalFailure) {
         waiting = true
         continue
       }
@@ -477,7 +479,10 @@ export class DagRunEngine implements RunEngine {
       return
     }
     if (states.some((s) => s.status === 'pending')) return // more to schedule
-    const failed = states.filter((s) => s.status === 'failed')
+    // Optional steps (continueOnError) that failed don't fail the run.
+    const optional = (id: NodeId): boolean =>
+      !!run.workflow.nodes.find((n) => n.id === id)?.continueOnError
+    const failed = states.filter((s) => s.status === 'failed' && !optional(s.nodeId))
     if (failed.length) {
       const names = failed.map(
         (s) => run.workflow.nodes.find((n) => n.id === s.nodeId)?.label ?? s.nodeId
@@ -653,7 +658,22 @@ export class DagRunEngine implements RunEngine {
         st.status = 'failed'
         st.error = message
         st.finishedAt = nowIso()
-        this.log(live, node.id, 'error', message)
+        if (node.continueOnError) {
+          // Optional step: keep the failure visible, but hand an empty output on so the
+          // steps after it still run.
+          const empty: NodeOutput = { text: '', artifacts: [] }
+          st.output = empty
+          st.streamText = undefined
+          this.log(
+            live,
+            node.id,
+            'warn',
+            `${message} This step is optional, so the run carried on without it.`
+          )
+          this.emit({ type: 'node.output', runId, nodeId: node.id, output: empty })
+        } else {
+          this.log(live, node.id, 'error', message)
+        }
         this.emit({
           type: 'node.status',
           runId,
