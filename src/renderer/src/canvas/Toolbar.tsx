@@ -54,11 +54,20 @@ function ToolButton({
   )
 }
 
-function Pill({ children, className }: { children: ReactNode; className?: string }) {
+function Pill({
+  children,
+  className,
+  vertical
+}: {
+  children: ReactNode
+  className?: string
+  vertical?: boolean
+}) {
   return (
     <div
       className={cn(
         'pointer-events-auto flex items-center gap-0.5 rounded-xl border border-border bg-panel p-1 shadow-lg',
+        vertical && 'flex-col',
         className
       )}
     >
@@ -68,14 +77,15 @@ function Pill({ children, className }: { children: ReactNode; className?: string
 }
 
 const Divider = () => <span className="mx-0.5 h-5 w-px bg-border" />
+const HDivider = () => <span className="my-0.5 h-px w-5 bg-border" />
 
-/** Bottom-centre tool pill: Select, Hand, Add step, Note. */
+/** Left tool rail: Select, Hand, Add step, Note. (Bottom centre belongs to the run panel.) */
 export function ToolPill({ actions }: { actions: CanvasActions }) {
   const tool = useCanvasStore((s) => s.tool)
   const setTool = useCanvasStore((s) => s.setTool)
   return (
-    <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2">
-      <Pill>
+    <div className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2">
+      <Pill vertical>
         <ToolButton
           icon={MousePointer2}
           label="Select"
@@ -90,7 +100,7 @@ export function ToolPill({ actions }: { actions: CanvasActions }) {
           active={tool === 'hand'}
           onClick={() => setTool('hand')}
         />
-        <Divider />
+        <HDivider />
         <ToolButton
           icon={SquarePlus}
           label="Add step"
@@ -108,13 +118,13 @@ export function ToolPill({ actions }: { actions: CanvasActions }) {
   )
 }
 
-/** Bottom-left: undo/redo, tidy up, zoom out / level / in, fit. */
+/** Bottom-right, above the minimap: undo/redo, tidy up, zoom out / level / in, fit. */
 export function ViewControls({ actions }: { actions: CanvasActions }) {
   const { zoom } = useViewport()
   const canUndo = useHistoryStore((s) => s.canUndo)
   const canRedo = useHistoryStore((s) => s.canRedo)
   return (
-    <div className="pointer-events-none absolute bottom-3 left-3 z-10">
+    <div className="pointer-events-none absolute right-[15px] bottom-[144px] z-10">
       <Pill>
         <ToolButton
           icon={Undo2}
