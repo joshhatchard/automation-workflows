@@ -36,23 +36,39 @@ export function applyRunEvent(run: Run, e: RunEvent): Run {
       }
     case 'node.status': {
       const prev = node(e.nodeId)
+      // a step that ran before and goes back to pending (or straight to running) is a retry:
+      // start it clean so the old output and log don't show beside the new attempt
+      const ranBefore = !!prev.startedAt
+      const retrying =
+        ranBefore &&
+        (e.status === 'pending' || (e.status === 'running' && prev.status !== 'running'))
+      const base: NodeRunState = retrying
+        ? {
+            nodeId: prev.nodeId,
+            status: prev.status,
+            toolCalls: [],
+            logs: [],
+            attempt: Math.max(prev.attempt, 1) + 1
+          }
+        : prev
       const starting = e.status === 'running' && prev.status !== 'running'
-      return withNode(e.nodeId, {
-        status: e.status,
-        error: e.error,
-        ...(starting
-          ? {
-              startedAt: e.at,
-              finishedAt: undefined,
-              streamText: '',
-              // a retry is a new attempt; the log history stays
-              attempt: prev.startedAt ? prev.attempt + 1 : Math.max(prev.attempt, 1)
-            }
-          : {}),
-        ...(e.status === 'pending' ? { finishedAt: undefined } : {}),
-        ...(TERMINAL_NODE_STATUSES.includes(e.status) ? { finishedAt: e.at } : {}),
-        ...(e.status !== 'waiting_input' ? { humanRequest: undefined } : {})
-      })
+      return {
+        ...run,
+        nodes: {
+          ...run.nodes,
+          [e.nodeId]: {
+            ...base,
+            status: e.status,
+            error: e.error,
+            ...(starting
+              ? { startedAt: e.at, streamText: '', attempt: Math.max(base.attempt, 1) }
+              : {}),
+            ...(e.status === 'pending' || starting ? { finishedAt: undefined } : {}),
+            ...(TERMINAL_NODE_STATUSES.includes(e.status) ? { finishedAt: e.at } : {}),
+            ...(e.status !== 'waiting_input' ? { humanRequest: undefined } : {})
+          }
+        }
+      }
     }
     case 'node.input':
       return withNode(e.nodeId, { resolvedInput: e.resolvedInput })
