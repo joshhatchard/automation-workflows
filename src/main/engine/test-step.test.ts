@@ -95,4 +95,57 @@ describe('testing one step (testNodeId)', () => {
     expect(h.scripted.requests).toHaveLength(0)
     expect(run.nodes[ids.a]!.status).toBe('succeeded')
   })
+
+  it('runs the tested step even when the connection into it has a condition', async () => {
+    await setup()
+    const { wf, ids } = abc()
+    wf.edges.find((e) => e.target === ids.b)!.condition = '{{output.json.ok}}'
+    const run = (await engine.whenSettled(
+      await engine.start(wf, {
+        testNodeId: ids.b,
+        sampleOutputs: { a: { text: 'SAMPLE', artifacts: [] } }
+      })
+    ))!
+    expect(run.nodes[ids.b]!.status).toBe('succeeded')
+    expect(h.scripted.requests).toHaveLength(1)
+  })
+
+  it('gives the step after Start the start inputs', async () => {
+    await setup()
+    const { wf, ids } = abc()
+    const start = wf.nodes[0]!
+    if (start.kind === 'trigger')
+      start.config = { type: 'manual', inputs: [{ key: 'topic', label: 'Topic', type: 'text' }] }
+    const a = wf.nodes.find((n) => n.id === ids.a)!
+    if (a.kind === 'agent') a.config.inputTemplate = '{{input}}'
+    const run = (await engine.whenSettled(
+      await engine.start(wf, { testNodeId: ids.a, triggerInputs: { topic: 'cats' } })
+    ))!
+    expect(run.nodes[ids.a]!.resolvedInput!.prompt).toBe('## Start\n\nTopic: cats')
+    expect(run.nodes[start.id]!.logs.at(-1)!.message).toBe('Start inputs for a test.')
+  })
+
+  it('retries only the tested step', async () => {
+    await setup()
+    const { wf, ids } = abc()
+    const id = await engine.start(wf, { testNodeId: ids.b })
+    await engine.whenSettled(id)
+    await engine.retryNode(id, ids.b)
+    const run = (await engine.whenSettled(id))!
+    expect(h.scripted.requests).toHaveLength(2) // B twice, never C
+    expect(run.nodes[ids.b]!.attempt).toBe(2)
+    expect(run.nodes[ids.c]!.status).toBe('skipped')
+  })
+
+  it("fails instead of running everything when the step to test isn't there", async () => {
+    await setup()
+    const { wf } = abc()
+    wf.nodes.push(createNode('note', { label: 'Note', config: { text: 'hi' } }))
+    for (const testNodeId of ['gone', wf.nodes.at(-1)!.id]) {
+      const run = (await engine.whenSettled(await engine.start(wf, { testNodeId })))!
+      expect(run.status).toBe('failed')
+      expect(run.error).toContain("The step to test isn't in this workflow.")
+    }
+    expect(h.scripted.requests).toHaveLength(0)
+  })
 })
