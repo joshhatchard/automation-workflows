@@ -1,4 +1,4 @@
-import { ArrowUp, Check, Loader2, Sparkles, X } from 'lucide-react'
+import { ArrowUp, Check, Crosshair, Loader2, Sparkles, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ProviderId } from '@shared/types'
 import { Button } from '@/components/ui/button'
@@ -6,22 +6,17 @@ import { cn } from '@/lib/utils'
 import { useWorkflowStore } from '@/store/workflow-store'
 import { useBuilderStore, type Proposal } from './builder-store'
 import type { ChangeKind } from './diff'
+import { STARTERS } from './focus'
 import { PreviewFlow } from './PreviewFlow'
-
-const EXAMPLES_NEW = [
-  'Find 20 viral reels in my niche, let me pick 5, then write hooks and scripts for them',
-  'Research problems people post about on Reddit for a topic, let me pick the best, then summarise them'
-]
-const EXAMPLES_EDIT = [
-  'Add a step after the last one that writes 3 captions',
-  'Make every agent answer in fewer words'
-]
 
 /** "Build with AI": describe a workflow or a change, preview it, then apply or discard. */
 export function BuilderPanel() {
   const workflow = useWorkflowStore((s) => s.workflow)
-  const { messages, busy, proposal, provider, providers, model, workflowId } = useBuilderStore()
-  const { send, apply, discard, setProvider, setModel, loadProviders, reset } = useBuilderStore()
+  const selected = useWorkflowStore((s) => s.selectedNodeIds)
+  const { messages, busy, proposal, provider, providers, model, workflowId, dismissedFocusId } =
+    useBuilderStore()
+  const { send, apply, discard, setProvider, setModel, loadProviders, reset, dismissFocus } =
+    useBuilderStore()
   const [draft, setDraft] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -39,11 +34,17 @@ export function BuilderPanel() {
   }, [messages, proposal, busy])
 
   const isNew = !workflow || workflow.nodes.filter((n) => n.kind !== 'note').length <= 1
+  // One selected step (not a note) points the chat at that step until the chip is closed.
+  const focusNode =
+    selected.length === 1 && selected[0] !== dismissedFocusId
+      ? workflow?.nodes.find((n) => n.id === selected[0] && n.kind !== 'note')
+      : undefined
+  const starters = focusNode ? STARTERS.step : isNew ? STARTERS.new : STARTERS.edit
   const submit = () => {
     const text = draft.trim()
     if (!text || busy) return
     setDraft('')
-    void send(text)
+    void send(text, focusNode?.id ?? null)
   }
   const options = providers.length
     ? providers
@@ -86,11 +87,13 @@ export function BuilderPanel() {
         {messages.length === 0 && !busy && (
           <div className="space-y-2">
             <p className="text-fg-2">
-              {isNew
-                ? 'Describe the workflow you want and I’ll lay out the steps. You can change anything after.'
-                : 'Describe a change to this workflow. You’ll see it before anything changes.'}
+              {focusNode
+                ? `Describe a change to “${focusNode.label}”. You’ll see it before anything changes.`
+                : isNew
+                  ? 'Describe the workflow you want and I’ll lay out the steps. You can change anything after.'
+                  : 'Describe a change to this workflow. You’ll see it before anything changes.'}
             </p>
-            {(isNew ? EXAMPLES_NEW : EXAMPLES_EDIT).map((ex) => (
+            {starters.map((ex) => (
               <button
                 key={ex}
                 className="block w-full rounded-md border border-border px-2 py-1.5 text-left text-fg-2 hover:bg-panel-2 hover:text-fg"
@@ -111,6 +114,7 @@ export function BuilderPanel() {
               m.role === 'system' && 'px-0 text-[11px] text-fg-3'
             )}
           >
+            {m.about && <div className="mb-0.5 text-[10px] text-fg-3">About {m.about}</div>}
             {m.text}
           </div>
         ))}
@@ -125,6 +129,37 @@ export function BuilderPanel() {
       </div>
 
       <div className="border-t border-border p-2">
+        {focusNode && (
+          <div className="mb-1.5 space-y-1.5" data-testid="builder-focus">
+            <div className="flex items-center gap-1.5 rounded-md bg-ai/10 px-2 py-1 text-[11px]">
+              <Crosshair size={12} className="shrink-0 text-ai" />
+              <span className="min-w-0 flex-1 truncate">
+                Changing <span className="font-medium">{focusNode.label}</span> only
+              </span>
+              <button
+                aria-label="Change the whole workflow instead"
+                title="Change the whole workflow instead"
+                className="rounded p-0.5 text-fg-3 hover:bg-panel-2 hover:text-fg"
+                onClick={() => dismissFocus(focusNode.id)}
+              >
+                <X size={12} />
+              </button>
+            </div>
+            {messages.length > 0 && !draft && !busy && (
+              <div className="flex flex-wrap gap-1">
+                {STARTERS.step.map((ex) => (
+                  <button
+                    key={ex}
+                    className="rounded-full border border-border px-2 py-0.5 text-[11px] text-fg-2 hover:bg-panel-2 hover:text-fg"
+                    onClick={() => setDraft(ex)}
+                  >
+                    {ex}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <div className="flex items-end gap-1.5 rounded-md bg-panel-2 p-1.5">
           <textarea
             aria-label="Message"
@@ -133,9 +168,11 @@ export function BuilderPanel() {
             placeholder={
               proposal
                 ? 'Ask for more changes…'
-                : isNew
-                  ? 'Describe your workflow…'
-                  : 'Describe a change…'
+                : focusNode
+                  ? `Describe a change to ${focusNode.label}…`
+                  : isNew
+                    ? 'Describe your workflow…'
+                    : 'Describe a change…'
             }
             value={draft}
             onChange={(e) => setDraft(e.target.value)}

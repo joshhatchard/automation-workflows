@@ -1,13 +1,16 @@
 import { create } from 'zustand'
-import type { ProviderId, ProviderStatus, Workflow, WorkflowId } from '@shared/types'
+import type { NodeId, ProviderId, ProviderStatus, Workflow, WorkflowId } from '@shared/types'
 import { api } from '@/lib/api'
 import { useWorkflowStore } from '@/store/workflow-store'
 import { changedSince, diffWorkflows, type WorkflowDiff } from './diff'
+import { focusPrompt } from './focus'
 
 export interface ChatMessage {
   id: string
   role: 'user' | 'ai' | 'system'
   text: string
+  /** For user messages about one step: that step's name. */
+  about?: string
 }
 
 /** An AI change waiting for Apply or Discard. */
@@ -32,10 +35,14 @@ interface BuilderState {
   proposal: Proposal | null
   /** The chat belongs to this workflow; switching workflows clears it. */
   workflowId: WorkflowId | null
+  /** The user closed the "this step" chip for this step; chat is about the whole workflow again. */
+  dismissedFocusId: NodeId | null
   loadProviders(): Promise<void>
   setProvider(id: ProviderId): void
   setModel(model: string): void
-  send(text: string): Promise<void>
+  /** Send a message. With `focusNodeId`, the request is about that one step. */
+  send(text: string, focusNodeId?: NodeId | null): Promise<void>
+  dismissFocus(id: NodeId | null): void
   apply(): void
   discard(): void
   reset(workflowId: WorkflowId | null): void
@@ -56,6 +63,7 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
   busy: false,
   proposal: null,
   workflowId: null,
+  dismissedFocusId: null,
 
   async loadProviders() {
     const [providers, settings] = await Promise.all([
@@ -77,12 +85,20 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
     set({ model })
   },
 
-  async send(raw) {
+  dismissFocus(id) {
+    set({ dismissedFocusId: id })
+  },
+
+  async send(raw, focusNodeId) {
     const text = raw.trim()
     if (!text || get().busy) return
     const wfStore = useWorkflowStore.getState()
+    const focus = focusNodeId
+      ? wfStore.workflow?.nodes.find((n) => n.id === focusNodeId)
+      : undefined
+    const userMsg = { ...msg('user', text), ...(focus ? { about: focus.label } : {}) }
 
-    set((s) => ({ messages: [...s.messages, msg('user', text)], busy: true }))
+    set((s) => ({ messages: [...s.messages, userMsg], busy: true }))
     try {
       // "New workflow from a prompt": start from a blank one.
       if (!wfStore.workflow) await wfStore.create()
@@ -92,11 +108,12 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
       if (get().workflowId !== base.id) set({ workflowId: base.id })
 
       // A follow-up while a change is waiting refines that change.
+      const asked = focus ? focusPrompt(focus, text) : text
       const pending = get().proposal
       const prompt =
         pending && pending.workflowId === base.id && !changedSince(pending.base, base)
-          ? `${pending.prompt}\n\nThen also: ${text}`
-          : text
+          ? `${pending.prompt}\n\nThen also: ${asked}`
+          : asked
 
       const { provider, model } = get()
       const res = await api.ai.buildWorkflow({
@@ -168,7 +185,7 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
   },
 
   reset(workflowId) {
-    set({ messages: [], proposal: null, workflowId })
+    set({ messages: [], proposal: null, workflowId, dismissedFocusId: null })
   }
 }))
 
