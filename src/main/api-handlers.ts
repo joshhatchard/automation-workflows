@@ -16,6 +16,8 @@ export interface ShellHooks {
   showItemInFolder(path: string): void
   openExternal(url: string): Promise<void>
   fileUrl(path: string): string
+  /** Dock / taskbar badge; optional so headless callers (tests) can leave it out. */
+  setBadge?(count: number): void
 }
 
 export function createApiHandlers(s: Services, shell: ShellHooks): ApiHandlers {
@@ -138,6 +140,9 @@ export function createApiHandlers(s: Services, shell: ShellHooks): ApiHandlers {
       openExternal: async (url) => {
         if (!/^https?:\/\//.test(url)) throw new Error('Only web links can be opened')
         await shell.openExternal(url)
+      },
+      setBadge: async (count) => {
+        shell.setBadge?.(Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0)
       }
     }
   }
