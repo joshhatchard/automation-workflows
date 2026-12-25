@@ -64,6 +64,7 @@ export class MemoryRunStore implements RunStore {
       .filter((r) => ['queued', 'running', 'waiting'].includes(r.status))
       .map((r) => structuredClone(r))
   }
+  async flush(): Promise<void> {}
 }
 
 export class FakeSkillStore implements SkillStore {
