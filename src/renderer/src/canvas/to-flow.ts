@@ -21,6 +21,8 @@ interface ToFlowInput {
   /** Live sizes while a note is being resized. */
   resizing?: Record<NodeId, { width: number; height: number }>
   issues?: Map<NodeId, NonNullable<StepNodeData['issues']>>
+  /** AI preview marks: adds a class per node (fb-preview-added / changed / removed). */
+  marks?: Map<NodeId, string>
 }
 
 /**
@@ -39,6 +41,7 @@ export function toFlowNodes(
     const selected = input.selected.has(n.id)
     const measured = input.measured?.[n.id]
     const issues = input.issues?.get(n.id)
+    const className = input.marks?.has(n.id) ? `fb-preview-${input.marks.get(n.id)}` : undefined
     const size = input.resizing?.[n.id] ?? (n.kind === 'note' ? (n.size ?? NOTE_SIZE) : undefined)
     const prev = cache.get(n.id)
     if (
@@ -49,6 +52,7 @@ export function toFlowNodes(
       prev.position.y === position.y &&
       prev.measured?.width === measured?.width &&
       prev.measured?.height === measured?.height &&
+      prev.className === className &&
       prev.width === size?.width &&
       prev.height === size?.height &&
       sameIssues(prev.data.issues, issues)
@@ -62,6 +66,7 @@ export function toFlowNodes(
       position: { x: position.x, y: position.y },
       data: { node: n, issues },
       selected,
+      ...(className ? { className } : {}),
       ...(measured ? { measured } : {}),
       ...(size ? { width: size.width, height: size.height } : {}),
       ...(n.kind === 'note' ? { zIndex: -1 } : {})
@@ -96,14 +101,20 @@ export function edgeRunClass(
 export function toFlowEdges(
   edges: WorkflowEdge[],
   selected: ReadonlySet<string>,
-  statuses?: Record<NodeId, NodeRunStatus | undefined>
+  statuses?: Record<NodeId, NodeRunStatus | undefined>,
+  marks?: Map<string, 'added' | 'removed'>
 ): Edge[] {
-  return edges.map((e) => ({
-    id: e.id,
-    source: e.source,
-    target: e.target,
-    selected: selected.has(e.id),
-    label: e.label,
-    ...edgeRunClass(statuses?.[e.source], statuses?.[e.target])
-  }))
+  return edges.map((e) => {
+    const mark = marks?.get(e.id)
+    return {
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      selected: selected.has(e.id),
+      label: e.label,
+      ...(mark
+        ? { animated: mark === 'added', className: `fb-preview-edge-${mark}` }
+        : edgeRunClass(statuses?.[e.source], statuses?.[e.target]))
+    }
+  })
 }
