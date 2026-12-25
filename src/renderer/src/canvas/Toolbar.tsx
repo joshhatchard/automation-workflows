@@ -8,6 +8,7 @@ import {
   Network,
   Plus,
   Redo2,
+  Search,
   SquarePlus,
   StickyNote,
   Undo2,
@@ -84,6 +85,8 @@ const HDivider = () => <span className="my-0.5 h-px w-5 bg-border" />
 export function ToolPill({ actions }: { actions: CanvasActions }) {
   const tool = useCanvasStore((s) => s.tool)
   const setTool = useCanvasStore((s) => s.setTool)
+  const searchOpen = useCanvasStore((s) => s.searchOpen)
+  const setSearchOpen = useCanvasStore((s) => s.setSearchOpen)
   return (
     <div className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2">
       <Pill vertical>
@@ -119,6 +122,14 @@ export function ToolPill({ actions }: { actions: CanvasActions }) {
           label="Section"
           hint="Shift+S: puts the selected steps in a section"
           onClick={actions.frameSelection}
+        />
+        <HDivider />
+        <ToolButton
+          icon={Search}
+          label="Find a step"
+          hint={`${mod}F`}
+          active={searchOpen}
+          onClick={() => setSearchOpen(true)}
         />
       </Pill>
     </div>
