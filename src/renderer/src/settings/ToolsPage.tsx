@@ -1,4 +1,4 @@
-import { Plus, Power, RefreshCw, Trash2 } from 'lucide-react'
+import { FlaskConical, Pencil, Plus, Power, RefreshCw, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type {
   CustomToolSpec,
@@ -8,7 +8,16 @@ import type {
 } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
-import { parseEnvLines, parsePastedMcpJson, splitCommandLine } from './mcp-json'
+import {
+  envLines,
+  headerLines,
+  joinCommandLine,
+  parseEnvLines,
+  parseHeaderLines,
+  parsePastedMcpJson,
+  splitCommandLine
+} from './mcp-json'
+import { ToolTestPanel } from './ToolTestPanel'
 import {
   Card,
   Chip,
@@ -29,11 +38,16 @@ export function ToolsPage() {
   const [tools, setTools] = useState<ToolDefinition[] | null>(null)
   const [servers, setServers] = useState<McpEntry[]>([])
   const [adding, setAdding] = useState<'tool' | 'server' | null>(null)
+  const [editingTool, setEditingTool] = useState<CustomToolSpec | null>(null)
+  const [editingServer, setEditingServer] = useState<McpServerConfig | null>(null)
   const [message, setMessage] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (rescan = false) => {
     try {
-      const [t, s] = await Promise.all([api.tools.list(), api.tools.mcpServers()])
+      const [t, s] = await Promise.all([
+        rescan ? api.tools.rescan() : api.tools.list(),
+        api.tools.mcpServers()
+      ])
       setTools(t)
       setServers(s)
     } catch (e) {
@@ -66,8 +80,12 @@ export function ToolsPage() {
       title="Tools"
       subtitle="What your agents and tool steps can use. Add your own commands, web addresses or MCP servers."
       actions={
-        <Button variant="ghost" onClick={() => void refresh()}>
-          <RefreshCw size={13} /> Refresh
+        <Button
+          variant="ghost"
+          title="Look for ffmpeg, yt-dlp and voices again"
+          onClick={() => void refresh(true)}
+        >
+          <RefreshCw size={13} /> Check again
         </Button>
       }
     >
@@ -90,12 +108,20 @@ export function ToolsPage() {
           </Button>
         }
       >
-        {adding === 'tool' && (
+        {(adding === 'tool' || editingTool) && (
           <CustomToolForm
-            onCancel={() => setAdding(null)}
+            key={editingTool?.id ?? 'new'}
+            initial={editingTool ?? undefined}
+            onCancel={() => {
+              setAdding(null)
+              setEditingTool(null)
+            }}
             onSave={async (spec) => {
-              if (await run(() => api.tools.saveCustom(spec), `Added ${spec.name}.`))
+              const verb = editingTool ? 'Saved' : 'Added'
+              if (await run(() => api.tools.saveCustom(spec), `${verb} ${spec.name}.`)) {
                 setAdding(null)
+                setEditingTool(null)
+              }
             }}
           />
         )}
@@ -109,6 +135,15 @@ export function ToolsPage() {
             <ToolRow
               key={t.id}
               tool={t}
+              onEdit={() =>
+                void api.tools
+                  .getCustom(t.id)
+                  .then((spec) => {
+                    setAdding(null)
+                    setEditingTool(spec)
+                  })
+                  .catch((e: unknown) => setMessage({ tone: 'err', text: errorText(e) }))
+              }
               onDelete={() => void run(() => api.tools.deleteCustom(t.id), `Removed ${t.name}.`)}
             />
           ))}
@@ -123,17 +158,25 @@ export function ToolsPage() {
           </Button>
         }
       >
-        {adding === 'server' && (
+        {(adding === 'server' || editingServer) && (
           <McpServerForm
-            onCancel={() => setAdding(null)}
-            onSave={async (configs, note) => {
+            key={editingServer?.id ?? 'new'}
+            initial={editingServer ?? undefined}
+            onCancel={() => {
+              setAdding(null)
+              setEditingServer(null)
+            }}
+            onSave={async (configs) => {
               const ok = await run(
                 async () => {
                   for (const c of configs) await api.tools.saveMcpServer(c)
                 },
-                note ?? `Added ${configs.map((c) => c.name).join(', ')}.`
+                `${editingServer ? 'Saved' : 'Added'} ${configs.map((c) => c.name).join(', ')}.`
               )
-              if (ok) setAdding(null)
+              if (ok) {
+                setAdding(null)
+                setEditingServer(null)
+              }
             }}
           />
         )}
@@ -184,6 +227,18 @@ export function ToolsPage() {
                   <Button
                     size="icon"
                     variant="ghost"
+                    title="Edit"
+                    aria-label={`Edit ${config.name}`}
+                    onClick={() => {
+                      setAdding(null)
+                      setEditingServer(config)
+                    }}
+                  >
+                    <Pencil size={13} />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
                     title={config.enabled ? 'Turn off' : 'Turn on'}
                     aria-label={
                       config.enabled ? `Turn off ${config.name}` : `Turn on ${config.name}`
@@ -220,7 +275,16 @@ export function ToolsPage() {
   )
 }
 
-function ToolRow({ tool, onDelete }: { tool: ToolDefinition; onDelete?: () => void }) {
+function ToolRow({
+  tool,
+  onDelete,
+  onEdit
+}: {
+  tool: ToolDefinition
+  onDelete?: () => void
+  onEdit?: () => void
+}) {
+  const [testing, setTesting] = useState(false)
   return (
     <Card className="py-2">
       <div className="flex items-start gap-3">
@@ -241,18 +305,42 @@ function ToolRow({ tool, onDelete }: { tool: ToolDefinition; onDelete?: () => vo
             <p className="mt-1 text-[11px] text-warn">{tool.reason}</p>
           )}
         </div>
-        {onDelete && (
-          <Button
-            size="icon"
-            variant="ghost"
-            title="Remove"
-            aria-label={`Remove ${tool.name}`}
-            onClick={onDelete}
-          >
-            <Trash2 size={13} />
-          </Button>
-        )}
+        <div className="flex shrink-0 gap-1">
+          {tool.available && (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={`Test ${tool.name}`}
+              onClick={() => setTesting((v) => !v)}
+            >
+              <FlaskConical size={12} /> Test
+            </Button>
+          )}
+          {onEdit && (
+            <Button
+              size="icon"
+              variant="ghost"
+              title="Edit"
+              aria-label={`Edit ${tool.name}`}
+              onClick={onEdit}
+            >
+              <Pencil size={13} />
+            </Button>
+          )}
+          {onDelete && (
+            <Button
+              size="icon"
+              variant="ghost"
+              title="Remove"
+              aria-label={`Remove ${tool.name}`}
+              onClick={onDelete}
+            >
+              <Trash2 size={13} />
+            </Button>
+          )}
+        </div>
       </div>
+      {testing && <ToolTestPanel tool={tool} onClose={() => setTesting(false)} />}
     </Card>
   )
 }
@@ -272,30 +360,41 @@ function schemaFrom(rows: InputRow[]): Record<string, unknown> {
 }
 
 function parseHeaders(text: string): Record<string, string> | undefined {
-  const out: Record<string, string> = {}
-  for (const line of text.split('\n')) {
-    const i = line.indexOf(':')
-    if (i > 0) out[line.slice(0, i).trim()] = line.slice(i + 1).trim()
-  }
+  const out = parseHeaderLines(text)
   return Object.keys(out).length ? out : undefined
 }
 
+function rowsFrom(schema: Record<string, unknown> | undefined): InputRow[] {
+  const props = Object.keys((schema?.properties ?? {}) as Record<string, unknown>)
+  const req = new Set(Array.isArray(schema?.required) ? (schema.required as string[]) : [])
+  return props.map((name) => ({ name, required: req.has(name) }))
+}
+
 export function CustomToolForm({
+  initial,
   onSave,
   onCancel
 }: {
+  initial?: CustomToolSpec
   onSave(spec: CustomToolSpec): void
   onCancel(): void
 }) {
-  const [kind, setKind] = useState<'command' | 'http'>('command')
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [commandLine, setCommandLine] = useState('')
-  const [method, setMethod] = useState<'GET' | 'POST'>('GET')
-  const [url, setUrl] = useState('')
-  const [headers, setHeaders] = useState('')
-  const [body, setBody] = useState('')
-  const [inputs, setInputs] = useState<InputRow[]>([{ name: 'input', required: true }])
+  const cmd = initial?.kind === 'command' ? initial : undefined
+  const web = initial?.kind === 'http' ? initial : undefined
+  const [kind, setKind] = useState<'command' | 'http'>(initial?.kind ?? 'command')
+  const [name, setName] = useState(initial?.name ?? '')
+  const [description, setDescription] = useState(initial?.description ?? '')
+  const [commandLine, setCommandLine] = useState(
+    cmd ? joinCommandLine([cmd.command, ...cmd.args]) : ''
+  )
+  const [method, setMethod] = useState<'GET' | 'POST'>(web?.method ?? 'GET')
+  const [url, setUrl] = useState(web?.url ?? '')
+  const [headers, setHeaders] = useState(headerLines(web?.headers))
+  const [body, setBody] = useState(web?.bodyTemplate ?? '')
+  const [inputs, setInputs] = useState<InputRow[]>(
+    initial ? rowsFrom(initial.inputSchema) : [{ name: 'input', required: true }]
+  )
+  const id = initial?.id ?? ''
 
   const submit = () => {
     const inputSchema = schemaFrom(inputs)
@@ -303,17 +402,19 @@ export function CustomToolForm({
       const [command = '', ...args] = splitCommandLine(commandLine)
       onSave({
         kind,
-        id: '',
+        id,
         name: name.trim(),
         description: description.trim(),
         command,
         args,
-        inputSchema
+        inputSchema,
+        cwd: cmd?.cwd,
+        timeoutMs: cmd?.timeoutMs
       })
     } else {
       onSave({
         kind,
-        id: '',
+        id,
         name: name.trim(),
         description: description.trim(),
         method,
@@ -456,7 +557,7 @@ export function CustomToolForm({
           disabled={!name.trim() || (kind === 'command' ? !commandLine.trim() : !url.trim())}
           onClick={submit}
         >
-          Save tool
+          {initial ? 'Save changes' : 'Save tool'}
         </Button>
       </div>
     </Card>
@@ -464,17 +565,22 @@ export function CustomToolForm({
 }
 
 export function McpServerForm({
+  initial,
   onSave,
   onCancel
 }: {
-  onSave(configs: McpServerConfig[], note?: string): void
+  initial?: McpServerConfig
+  onSave(configs: McpServerConfig[]): void
   onCancel(): void
 }) {
-  const [mode, setMode] = useState<'stdio' | 'http' | 'paste'>('stdio')
-  const [name, setName] = useState('')
-  const [commandLine, setCommandLine] = useState('')
-  const [env, setEnv] = useState('')
-  const [url, setUrl] = useState('')
+  const [mode, setMode] = useState<'stdio' | 'http' | 'paste'>(initial?.transport ?? 'stdio')
+  const [name, setName] = useState(initial?.name ?? '')
+  const [commandLine, setCommandLine] = useState(
+    initial?.command ? joinCommandLine([initial.command, ...(initial.args ?? [])]) : ''
+  )
+  const [env, setEnv] = useState(envLines(initial?.env))
+  const [url, setUrl] = useState(initial?.url ?? '')
+  const [headers, setHeaders] = useState(headerLines(initial?.headers))
   const [pasted, setPasted] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -482,19 +588,14 @@ export function McpServerForm({
     setError(null)
     if (mode === 'paste') {
       try {
-        const { servers, skippedHeaders } = parsePastedMcpJson(pasted)
-        onSave(
-          servers,
-          skippedHeaders.length
-            ? `Added ${servers.length} server(s). Headers for ${skippedHeaders.join(', ')} aren’t supported here yet, so those may not connect.`
-            : undefined
-        )
+        onSave(parsePastedMcpJson(pasted).servers)
       } catch (e) {
         setError(errorText(e))
       }
       return
     }
-    const id = name.trim().replace(/[^\w.-]+/g, '-')
+    const id = initial?.id ?? name.trim().replace(/[^\w.-]+/g, '-')
+    const enabled = initial?.enabled ?? true
     if (mode === 'stdio') {
       const [command = '', ...args] = splitCommandLine(commandLine)
       onSave([
@@ -505,10 +606,20 @@ export function McpServerForm({
           command,
           args,
           env: parseEnvLines(env),
-          enabled: true
+          enabled
         }
       ])
-    } else onSave([{ id, name: name.trim(), transport: 'http', url: url.trim(), enabled: true }])
+    } else
+      onSave([
+        {
+          id,
+          name: name.trim(),
+          transport: 'http',
+          url: url.trim(),
+          headers: parseHeaderLines(headers),
+          enabled
+        }
+      ])
   }
 
   const ready =
@@ -524,7 +635,7 @@ export function McpServerForm({
         options={[
           { id: 'stdio', label: 'Command' },
           { id: 'http', label: 'Web address' },
-          { id: 'paste', label: 'Paste .mcp.json' }
+          ...(initial ? [] : [{ id: 'paste' as const, label: 'Paste .mcp.json' }])
         ]}
       />
       {error && <Notice tone="err">{error}</Notice>}
@@ -563,14 +674,27 @@ export function McpServerForm({
               </Field>
             </>
           ) : (
-            <Field label="Address">
-              <TextInput
-                className="font-mono"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://mcp.example.com/mcp"
-              />
-            </Field>
+            <>
+              <Field label="Address">
+                <TextInput
+                  className="font-mono"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="https://mcp.example.com/mcp"
+                />
+              </Field>
+              <Field
+                label="Headers"
+                hint={
+                  <>
+                    One per line, like Authorization: Bearer {'${MY_TOKEN}'}. {'${NAME}'} reads an
+                    environment variable.
+                  </>
+                }
+              >
+                <TextArea rows={2} value={headers} onChange={(e) => setHeaders(e.target.value)} />
+              </Field>
+            </>
           )}
         </>
       )}
@@ -579,7 +703,7 @@ export function McpServerForm({
           Cancel
         </Button>
         <Button variant="primary" disabled={!ready} onClick={submit}>
-          Add server
+          {initial ? 'Save changes' : 'Add server'}
         </Button>
       </div>
     </Card>
