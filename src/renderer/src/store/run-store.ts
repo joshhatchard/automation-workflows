@@ -1,6 +1,17 @@
 import { create } from 'zustand'
-import type { NodeRunState, Run, RunEvent, RunId } from '@shared/types'
+import {
+  TERMINAL_NODE_STATUSES,
+  TERMINAL_RUN_STATUSES,
+  type NodeId,
+  type NodeRunState,
+  type Run,
+  type RunEvent,
+  type RunId,
+  type RunSummary,
+  type WorkflowId
+} from '@shared/types'
 import { api } from '@/lib/api'
+import { runNotice, type RunNotice } from '@/run/run-utils'
 
 /**
  * Live runs, rebuilt from RunEvents. The run workstream owns this file.
@@ -21,17 +32,28 @@ export function applyRunEvent(run: Run, e: RunEvent): Run {
         ...run,
         status: e.status,
         error: e.error,
-        finishedAt: ['succeeded', 'failed', 'cancelled'].includes(e.status) ? e.at : run.finishedAt
+        finishedAt: TERMINAL_RUN_STATUSES.includes(e.status) ? e.at : undefined
       }
-    case 'node.status':
+    case 'node.status': {
+      const prev = node(e.nodeId)
+      const starting = e.status === 'running' && prev.status !== 'running'
       return withNode(e.nodeId, {
         status: e.status,
         error: e.error,
-        ...(e.status === 'running' ? { startedAt: e.at, streamText: '' } : {}),
-        ...(['succeeded', 'failed', 'skipped', 'cancelled'].includes(e.status)
-          ? { finishedAt: e.at }
-          : {})
+        ...(starting
+          ? {
+              startedAt: e.at,
+              finishedAt: undefined,
+              streamText: '',
+              // a retry is a new attempt; the log history stays
+              attempt: prev.startedAt ? prev.attempt + 1 : Math.max(prev.attempt, 1)
+            }
+          : {}),
+        ...(e.status === 'pending' ? { finishedAt: undefined } : {}),
+        ...(TERMINAL_NODE_STATUSES.includes(e.status) ? { finishedAt: e.at } : {}),
+        ...(e.status !== 'waiting_input' ? { humanRequest: undefined } : {})
       })
+    }
     case 'node.input':
       return withNode(e.nodeId, { resolvedInput: e.resolvedInput })
     case 'node.text':
@@ -46,44 +68,278 @@ export function applyRunEvent(run: Run, e: RunEvent): Run {
       return withNode(e.nodeId, { status: 'waiting_input', humanRequest: e.request })
     case 'node.output':
       return withNode(e.nodeId, { output: e.output, usage: e.usage, humanRequest: undefined })
-    case 'artifact.created':
-      return run
+    case 'artifact.created': {
+      const out = node(e.nodeId).output
+      if (!out || out.artifacts.some((a) => a.id === e.artifact.id)) return run
+      return withNode(e.nodeId, { output: { ...out, artifacts: [...out.artifacts, e.artifact] } })
+    }
   }
+}
+
+export function summarizeRun(run: Run): RunSummary {
+  return {
+    id: run.id,
+    workflowId: run.workflowId,
+    status: run.status,
+    startedAt: run.startedAt,
+    finishedAt: run.finishedAt,
+    artifactCount: Object.values(run.nodes).reduce(
+      (n, s) => n + (s.output?.artifacts.length ?? 0),
+      0
+    )
+  }
+}
+
+/** Stored summaries plus the live copy of any run of this workflow held in memory, newest first. */
+export function mergeHistory(
+  workflowId: WorkflowId,
+  stored: RunSummary[],
+  live: Record<RunId, Run>
+): RunSummary[] {
+  const byId = new Map(stored.map((r) => [r.id, r]))
+  for (const run of Object.values(live))
+    if (run.workflowId === workflowId) byId.set(run.id, summarizeRun(run))
+  return [...byId.values()].sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+}
+
+type Notifier = (notice: RunNotice, run: Run) => void
+
+/** Default: a desktop notification, only when the window isn't in front. */
+const desktopNotifier: Notifier = (notice, run) => {
+  if (typeof Notification === 'undefined') return
+  if (typeof document !== 'undefined' && document.hasFocus()) return
+  const show = (): void => {
+    const n = new Notification(notice.title, { body: notice.body })
+    n.onclick = () => {
+      window.focus()
+      const s = useRunStore.getState()
+      s.setActive(run.id)
+      if (notice.nodeId) s.openHumanInput(notice.nodeId, run.id)
+    }
+  }
+  if (Notification.permission === 'granted') show()
+  else if (Notification.permission !== 'denied')
+    void Notification.requestPermission().then((p) => {
+      if (p === 'granted') show()
+    })
+}
+
+let notifier: Notifier = desktopNotifier
+/** Swap the notifier (tests, or the shell if it prefers native notifications). Null restores the default. */
+export function setRunNotifier(fn: Notifier | null): void {
+  notifier = fn ?? desktopNotifier
 }
 
 interface RunState {
   runs: Record<RunId, Run>
   /** The run shown on the canvas for the open workflow. */
   activeRunId: RunId | null
-  start(workflowId: string, triggerInputs?: Record<string, unknown>): Promise<RunId>
-  load(runId: RunId): Promise<void>
+  /** Past runs per workflow, newest first. */
+  history: Record<WorkflowId, RunSummary[]>
+  /** "Dry run": agents use the offline mock, no AI calls. Remembered between launches. */
+  dryRun: boolean
+  /** Runs started as dry runs in this session (shown with a badge). */
+  dryRunIds: RunId[]
+  /** The "Your turn" panel: which run and step it is open for. */
+  humanInput: { runId: RunId; nodeId: NodeId } | null
+  /** Last thing that went wrong, in plain words, for the run panel to show. */
+  error: string | null
+
+  start(workflowId: WorkflowId, triggerInputs?: Record<string, unknown>): Promise<RunId | null>
+  stop(runId?: RunId): Promise<void>
+  retryNode(runId: RunId, nodeId: NodeId): Promise<void>
+  load(runId: RunId): Promise<Run | null>
+  loadHistory(workflowId: WorkflowId): Promise<RunSummary[]>
+  /** When a workflow opens: show its newest run, or nothing. */
+  showLatest(workflowId: WorkflowId): Promise<void>
   setActive(runId: RunId | null): void
+  setDryRun(on: boolean): void
+  /** Open the "Your turn" panel for a waiting step (defaults to the active run). False if it isn't waiting. */
+  openHumanInput(nodeId: NodeId, runId?: RunId): boolean
+  closeHumanInput(): void
+  /** Send the open panel's answers; the engine carries the run on. */
+  submitHumanInput(values: Record<string, unknown>): Promise<void>
+  clearError(): void
   handle(e: RunEvent): void
 }
+
+const DRY_RUN_KEY = 'flowboard.dryRun'
+function readDryRun(): boolean {
+  try {
+    return localStorage.getItem(DRY_RUN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** Events that arrive while a run is still loading, replayed once it lands. */
+const pending = new Map<RunId, RunEvent[]>()
 
 export const useRunStore = create<RunState>((set, get) => ({
   runs: {},
   activeRunId: null,
+  history: {},
+  dryRun: readDryRun(),
+  dryRunIds: [],
+  humanInput: null,
+  error: null,
+
   async start(workflowId, triggerInputs) {
-    const id = await api.runs.start(workflowId, { triggerInputs })
-    set({ activeRunId: id })
-    await get().load(id)
-    return id
+    const dryRun = get().dryRun
+    try {
+      const id = await api.runs.start(workflowId, {
+        ...(triggerInputs ? { triggerInputs } : {}),
+        ...(dryRun ? { dryRun: true } : {})
+      })
+      set((s) => ({
+        activeRunId: id,
+        humanInput: null,
+        error: null,
+        dryRunIds: dryRun ? [...s.dryRunIds, id] : s.dryRunIds
+      }))
+      await get().load(id)
+      void get().loadHistory(workflowId)
+      return id
+    } catch (e) {
+      set({ error: `Couldn't start the run: ${(e as Error).message}` })
+      return null
+    }
   },
+
+  async stop(runId) {
+    const id = runId ?? get().activeRunId
+    if (!id) return
+    try {
+      await api.runs.cancel(id)
+    } catch (e) {
+      set({ error: `Couldn't stop the run: ${(e as Error).message}` })
+    }
+  },
+
+  async retryNode(runId, nodeId) {
+    try {
+      await api.runs.retryNode(runId, nodeId)
+    } catch (e) {
+      set({ error: `Couldn't run that step again: ${(e as Error).message}` })
+    }
+  },
+
   async load(runId) {
-    const run = await api.runs.get(runId)
-    if (run) set((s) => ({ runs: { ...s.runs, [runId]: run } }))
+    if (!pending.has(runId)) pending.set(runId, [])
+    let run = await api.runs.get(runId).catch(() => null)
+    const queued = pending.get(runId) ?? []
+    pending.delete(runId)
+    if (!run) return null
+    // the snapshot already holds the text streamed so far; replay everything else
+    for (const e of queued) if (e.type !== 'node.text') run = applyRunEvent(run, e)
+    const loaded = run
+    set((s) => ({ runs: { ...s.runs, [runId]: loaded } }))
+    return loaded
   },
+
+  async loadHistory(workflowId) {
+    const stored = await api.runs.list(workflowId).catch(() => get().history[workflowId] ?? [])
+    const merged = mergeHistory(workflowId, stored, get().runs)
+    set((s) => ({ history: { ...s.history, [workflowId]: merged } }))
+    return merged
+  },
+
+  async showLatest(workflowId) {
+    const activeId = get().activeRunId
+    if (activeId && get().runs[activeId]?.workflowId === workflowId) return
+    set({ activeRunId: null, humanInput: null })
+    const list = await get().loadHistory(workflowId)
+    const latest = list[0]
+    if (!latest) return
+    const run = get().runs[latest.id] ?? (await get().load(latest.id))
+    // only if nothing else became active while we loaded (another workflow, a new run)
+    if (run && get().activeRunId === null) set({ activeRunId: run.id })
+  },
+
   setActive(runId) {
-    set({ activeRunId: runId })
+    set((s) => ({
+      activeRunId: runId,
+      humanInput: s.humanInput && s.humanInput.runId !== runId ? null : s.humanInput
+    }))
+    if (runId && !get().runs[runId]) void get().load(runId)
   },
+
+  setDryRun(on) {
+    try {
+      localStorage.setItem(DRY_RUN_KEY, on ? '1' : '0')
+    } catch {
+      // storage unavailable: keep it for this session only
+    }
+    set({ dryRun: on })
+  },
+
+  openHumanInput(nodeId, runId) {
+    const id = runId ?? get().activeRunId
+    const state = id ? get().runs[id]?.nodes[nodeId] : undefined
+    if (!id || state?.status !== 'waiting_input' || !state.humanRequest) return false
+    set({ humanInput: { runId: id, nodeId }, activeRunId: id })
+    return true
+  },
+
+  closeHumanInput() {
+    set({ humanInput: null })
+  },
+
+  async submitHumanInput(values) {
+    const target = get().humanInput
+    if (!target) return
+    await api.runs.submitHumanInput(target.runId, target.nodeId, values)
+    set((s) => (s.humanInput === target ? { humanInput: null } : {}))
+  },
+
+  clearError() {
+    set({ error: null })
+  },
+
   handle(e) {
-    const run = get().runs[e.runId]
-    if (!run) {
-      void get().load(e.runId)
+    const queue = pending.get(e.runId)
+    if (queue) {
+      queue.push(e)
       return
     }
-    set((s) => ({ runs: { ...s.runs, [e.runId]: applyRunEvent(run, e) } }))
+    const prev = get().runs[e.runId]
+    if (!prev) {
+      // a run we haven't seen (started elsewhere, or a resumed waiting run)
+      void get()
+        .load(e.runId)
+        .then((run) => {
+          if (run && get().history[run.workflowId]) void get().loadHistory(run.workflowId)
+        })
+      return
+    }
+    const next = applyRunEvent(prev, e)
+    set((s) => {
+      const hist = s.history[next.workflowId]
+      const open = s.humanInput
+      return {
+        runs: { ...s.runs, [e.runId]: next },
+        ...(hist && next.status !== prev.status
+          ? {
+              history: {
+                ...s.history,
+                [next.workflowId]: mergeHistory(next.workflowId, hist, { [next.id]: next })
+              }
+            }
+          : {}),
+        // the step was answered elsewhere, or the run stopped: close its panel
+        ...(open?.runId === e.runId && next.nodes[open.nodeId]?.status !== 'waiting_input'
+          ? { humanInput: null }
+          : {})
+      }
+    })
+    const notice = runNotice(prev, next)
+    if (notice) {
+      try {
+        notifier(notice, next)
+      } catch {
+        // notifications are best effort
+      }
+    }
   }
 }))
 
