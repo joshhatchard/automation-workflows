@@ -130,7 +130,7 @@ export function ToolPill({ actions }: { actions: CanvasActions }) {
 }
 
 /** Bottom-right, above the minimap: undo/redo, tidy up, zoom out / level / in, fit. */
-export function ViewControls({ actions }: { actions: CanvasActions }) {
+export function ViewControls({ actions, locked }: { actions: CanvasActions; locked?: boolean }) {
   const { zoom } = useViewport()
   const canUndo = useHistoryStore((s) => s.canUndo)
   const canRedo = useHistoryStore((s) => s.canRedo)
@@ -148,11 +148,17 @@ export function ViewControls({ actions }: { actions: CanvasActions }) {
           icon={Redo2}
           label="Redo"
           hint={`${mod}Shift+Z`}
-          disabled={!canRedo}
+          disabled={locked || !canRedo}
           onClick={actions.redo}
         />
         <Divider />
-        <ToolButton icon={Network} label="Tidy up" hint="Shift+T" onClick={actions.tidy} />
+        <ToolButton
+          icon={Network}
+          label="Tidy up"
+          hint="Shift+T"
+          disabled={locked}
+          onClick={actions.tidy}
+        />
         <Divider />
         <ToolButton icon={Minus} label="Zoom out" hint={`${mod}-`} onClick={actions.zoomOut} />
         <button

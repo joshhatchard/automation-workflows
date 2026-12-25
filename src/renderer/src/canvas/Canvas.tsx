@@ -17,6 +17,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { validateWorkflow } from '@shared/graph'
 import type { NodeId, XY } from '@shared/types'
+import { useBuilderPreview } from '@/builder'
 import { cn } from '@/lib/utils'
 import { useRunStore } from '@/store/run-store'
 import { useUiStore } from '@/store/ui-store'
@@ -26,6 +27,8 @@ import { AddStepMenu } from './AddStepMenu'
 import { useCanvasStore } from './canvas-store'
 import { bindHistory, commit } from './history'
 import { parseStatusKey, useRunStatusKey } from './hooks'
+import { PreviewBanner } from './PreviewBanner'
+import { previewDisplay } from './preview'
 import { CANVAS_KIND_META, NODE_HEIGHT, NODE_WIDTH } from './kinds'
 import { NoteNode } from './nodes/NoteNode'
 import { StepNode } from './nodes/StepNode'
@@ -58,7 +61,12 @@ export function Canvas() {
 }
 
 function FlowCanvas() {
-  const workflow = useWorkflowStore((s) => s.workflow)!
+  const realWorkflow = useWorkflowStore((s) => s.workflow)!
+  // While an AI change waits for Apply, the canvas shows it read-only.
+  const proposal = useBuilderPreview()
+  const preview = useMemo(() => (proposal ? previewDisplay(proposal) : null), [proposal])
+  const workflow = preview?.workflow ?? realWorkflow
+  const locked = !!preview
   const selectedNodeIds = useWorkflowStore((s) => s.selectedNodeIds)
   const select = useWorkflowStore((s) => s.select)
   const tool = useCanvasStore((s) => s.tool)
@@ -67,7 +75,7 @@ function FlowCanvas() {
   const getContainer = useCallback(() => containerRef.current, [])
   const actions = useCanvasActions(getContainer)
   const rf = useReactFlow()
-  useCanvasShortcuts(actions, true)
+  useCanvasShortcuts(actions, !locked)
 
   const [dragging, setDragging] = useState<Record<NodeId, XY>>({})
   const [measured, setMeasured] = useState<Record<NodeId, Size>>({})
@@ -75,6 +83,7 @@ function FlowCanvas() {
   const resizingRef = useRef(resizing)
   resizingRef.current = resizing
   const cache = useRef(new Map<NodeId, StepFlowNode>())
+  const previewCache = useRef(new Map<NodeId, StepFlowNode>())
 
   const selected = useMemo(() => new Set(selectedNodeIds), [selectedNodeIds])
   const selectedEdges = useMemo(() => new Set(selectedEdgeIds), [selectedEdgeIds])
@@ -92,16 +101,25 @@ function FlowCanvas() {
   const statuses = useMemo(() => parseStatusKey(statusKey), [statusKey])
 
   const nodes = useMemo(
-    () => toFlowNodes({ workflow, selected, dragging, measured, resizing, issues }, cache.current),
-    [workflow, selected, dragging, measured, resizing, issues]
+    () =>
+      preview
+        ? toFlowNodes(
+            { workflow, selected: new Set(), measured, marks: preview.nodeMarks },
+            previewCache.current
+          )
+        : toFlowNodes({ workflow, selected, dragging, measured, resizing, issues }, cache.current),
+    [preview, workflow, selected, dragging, measured, resizing, issues]
   )
   const edges = useMemo(
-    () => toFlowEdges(workflow.edges, selectedEdges, statuses),
-    [workflow.edges, selectedEdges, statuses]
+    () =>
+      preview
+        ? toFlowEdges(workflow.edges, new Set(), undefined, preview.edgeMarks)
+        : toFlowEdges(workflow.edges, selectedEdges, statuses),
+    [preview, workflow.edges, selectedEdges, statuses]
   )
 
   // Open each workflow where it was left, or fit it to the screen.
-  const workflowId = workflow.id
+  const workflowId = realWorkflow.id
   useEffect(() => {
     const vp = useWorkflowStore.getState().workflow?.viewport
     setDragging({})
@@ -111,6 +129,16 @@ function FlowCanvas() {
     if (vp) void rf.setViewport(vp)
     else void rf.fitView({ padding: 80, maxZoom: 1 })
   }, [workflowId, rf])
+
+  // Frame the whole drawing when an AI change arrives, so new steps aren't off screen.
+  useEffect(() => {
+    if (!proposal) return
+    const t = window.setTimeout(
+      () => void rf.fitView({ padding: 80, maxZoom: 1, duration: 300 }),
+      50
+    )
+    return () => window.clearTimeout(t)
+  }, [proposal, rf])
 
   const onNodesChange = useCallback(
     (changes: NodeChangeset<StepFlowNode>) => {
@@ -134,7 +162,7 @@ function FlowCanvas() {
           else if (c.resizing === false) resized.push(c.id)
         }
       }
-      if (nextSel) select([...nextSel])
+      if (nextSel && !locked) select([...nextSel])
       // a resize from the top or left also moves the note; NoteNode commits that with the size
       const moved = Object.fromEntries(
         Object.entries(done).filter(([id]) => !resizingRef.current[id] && !live[id])
@@ -163,7 +191,7 @@ function FlowCanvas() {
         })
       }
     },
-    [select]
+    [select, locked]
   )
 
   const onEdgesChange = useCallback((changes: EdgeChangeset<Edge>) => {
@@ -235,8 +263,12 @@ function FlowCanvas() {
   return (
     <div
       ref={containerRef}
-      className={cn('fb-canvas relative h-full w-full overflow-hidden', hand && 'fb-hand')}
-      onDoubleClick={onDoubleClick}
+      className={cn(
+        'fb-canvas relative h-full w-full overflow-hidden',
+        hand && 'fb-hand',
+        locked && 'fb-previewing'
+      )}
+      onDoubleClick={locked ? undefined : onDoubleClick}
     >
       <ReactFlow<StepFlowNode, Edge>
         nodes={nodes}
@@ -248,11 +280,12 @@ function FlowCanvas() {
         onConnectEnd={onConnectEnd}
         isValidConnection={isValidConnection}
         onNodeClick={(_, n) => {
+          if (locked) return
           // a step waiting for the user opens its form
           useRunStore.getState().openHumanInput(n.id)
         }}
         onNodeDoubleClick={(_, n) => {
-          if (n.type === 'step') useUiStore.getState().setRightPanel('inspector')
+          if (n.type === 'step' && !locked) useUiStore.getState().setRightPanel('inspector')
         }}
         onMoveEnd={onMoveEnd}
         proOptions={{ hideAttribution: true }}
@@ -263,12 +296,14 @@ function FlowCanvas() {
         multiSelectionKeyCode={['Shift', mod]}
         panActivationKeyCode="Space"
         zoomActivationKeyCode={mod}
-        selectionOnDrag={!hand}
+        selectionOnDrag={!hand && !locked}
         selectionMode={SelectionMode.Partial}
         panOnDrag={hand ? true : [1, 2]}
         panOnScroll
         zoomOnDoubleClick={false}
-        nodesDraggable={!hand}
+        nodesDraggable={!hand && !locked}
+        nodesConnectable={!locked}
+        elementsSelectable={!locked}
         connectionRadius={24}
         defaultEdgeOptions={{ interactionWidth: 16 }}
       >
@@ -286,9 +321,10 @@ function FlowCanvas() {
           className="fb-minimap"
         />
       </ReactFlow>
-      <ToolPill actions={actions} />
-      <ViewControls actions={actions} />
-      <AddStepMenu />
+      {proposal && <PreviewBanner proposal={proposal} />}
+      {!locked && <ToolPill actions={actions} />}
+      <ViewControls actions={actions} locked={locked} />
+      {!locked && <AddStepMenu />}
       <StepSearch />
     </div>
   )

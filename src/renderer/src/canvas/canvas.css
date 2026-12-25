@@ -193,3 +193,36 @@
   overflow: hidden;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
 }
+
+/* ---- AI change preview (read-only until Apply) ---- */
+.fb-canvas .react-flow__node.fb-preview-added .fb-step {
+  border-color: var(--ok);
+  box-shadow: 0 0 0 1px var(--ok);
+  background: color-mix(in srgb, var(--ok) 10%, var(--panel));
+}
+.fb-canvas .react-flow__node.fb-preview-changed .fb-step {
+  border-color: var(--warn);
+  box-shadow: 0 0 0 1px var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, var(--panel));
+}
+.fb-canvas .react-flow__node.fb-preview-removed {
+  opacity: 0.4;
+}
+.fb-canvas .react-flow__node.fb-preview-removed .fb-step,
+.fb-canvas .react-flow__node.fb-preview-removed .fb-note {
+  border-style: dashed;
+  border-color: var(--err);
+  text-decoration: line-through;
+}
+.fb-canvas .react-flow__edge.fb-preview-edge-added .react-flow__edge-path {
+  stroke: var(--ok);
+  stroke-width: 2;
+}
+.fb-canvas .react-flow__edge.fb-preview-edge-removed .react-flow__edge-path {
+  stroke: var(--err);
+  stroke-dasharray: 4 4;
+  opacity: 0.5;
+}
+.fb-canvas.fb-previewing .fb-add {
+  display: none;
+}
