@@ -61,6 +61,9 @@ interface LiveRun {
   saving: Promise<void>
 }
 
+/** StartRunOptions plus what the trigger manager passes (not part of AppApi yet). */
+export type EngineStartOptions = StartRunOptions & { trigger?: Run['trigger'] }
+
 type ReadyGate = { kind: 'ready'; active: NodeId[]; error?: string }
 type Gate = { kind: 'wait' } | { kind: 'blocked' } | { kind: 'off-branch' } | ReadyGate
 
@@ -123,7 +126,7 @@ export class DagRunEngine implements RunEngine {
 
   // ---------------------------------------------------------------- public API
 
-  async start(workflow: Workflow, opts: StartRunOptions = {}): Promise<RunId> {
+  async start(workflow: Workflow, opts: EngineStartOptions = {}): Promise<RunId> {
     const snapshot = clone(workflow)
     if (opts.dryRun) {
       for (const n of snapshot.nodes) if (n.kind === 'agent') n.config.model = { provider: 'mock' }
@@ -137,7 +140,7 @@ export class DagRunEngine implements RunEngine {
       triggerInputs: opts.triggerInputs ?? prev?.triggerInputs,
       startedAt: nowIso(),
       nodes: {},
-      trigger: 'manual'
+      trigger: opts.trigger ?? 'manual'
     }
 
     const order = topoSort(snapshot)
