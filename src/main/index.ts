@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, nativeTheme, shell, webContents } from 'electron'
 import { createApiHandlers } from './api-handlers'
 import { createServices } from './create-services'
+import { setupBackgroundMode, type BackgroundMode } from './engine/triggers/background'
 import { forwardRunEvents, registerIpc } from './ipc'
 import { safeStorageSecret } from './secrets'
 import { pruneOldRuns, settleWrites } from './storage'
@@ -37,6 +38,20 @@ function createWindow(): BrowserWindow {
   return win
 }
 
+let background: BackgroundMode | null = null
+
+/** Bring the window back (from the tray or a notification), or open a new one. */
+function showWindow(): void {
+  const win = BrowserWindow.getAllWindows()[0]
+  if (!win) {
+    createWindow()
+    return
+  }
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+}
+
 app.whenReady().then(async () => {
   const dataDir = process.env['FLOWBOARD_DATA_DIR'] ?? join(app.getPath('userData'), 'data')
   const services = createServices(
@@ -67,6 +82,10 @@ app.whenReady().then(async () => {
     console.error('Pruning old runs failed', e)
   )
 
+  // Schedules and webhooks run while the app is open (and in the tray after the window closes).
+  await services.triggers.start().catch((e) => console.error('Starting triggers failed', e))
+  background = setupBackgroundMode({ triggers: services.triggers, openWindow: showWindow })
+
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -78,6 +97,8 @@ app.whenReady().then(async () => {
     quitting = true
     e.preventDefault()
     const shutdown = async (): Promise<void> => {
+      background?.dispose()
+      await services.triggers.stop().catch(() => {})
       await services.engine.dispose().catch(() => {})
       await services.runs.flush().catch(() => {})
       await settleWrites().catch(() => {})
@@ -90,5 +111,7 @@ app.whenReady().then(async () => {
 })
 
 app.on('window-all-closed', () => {
+  // With schedules or webhooks set up, stay in the menu bar / tray so they keep running.
+  if (background?.keepAlive()) return
   if (process.platform !== 'darwin') app.quit()
 })

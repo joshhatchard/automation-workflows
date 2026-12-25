@@ -1,6 +1,12 @@
 import { DefaultProviderRegistry, DEFAULT_AI_SETTINGS } from './ai'
 import { AiWorkflowBuilder } from './builder'
-import { DagRunEngine } from './engine'
+import {
+  DagRunEngine,
+  DEFAULT_TRIGGER_SETTINGS,
+  notifyOnChange,
+  TriggerService,
+  type TriggerSettings
+} from './engine'
 import { dataPaths } from './paths'
 import type { Services } from './services'
 import { FolderSkillStore } from './skills'
@@ -25,11 +31,15 @@ export type AppServices = Services & {
   /** Concrete stores, for storage housekeeping (pruning) that isn't on the interfaces. */
   runStore: JsonRunStore
   artifactStore: FsArtifactStore
+  /** Schedules and webhooks (started by the app shell; see src/main/engine/triggers). */
+  triggers: TriggerService
 }
 
 export function createServices(root: string, secrets: SecretBox): AppServices {
   const p = dataPaths(root)
-  const workflows = new JsonWorkflowStore(p.workflows)
+  // Saves and deletes refresh triggers, so a new schedule or webhook takes effect at once.
+  // (`triggers` is created below; saves only happen after this function returns.)
+  const workflows = notifyOnChange(new JsonWorkflowStore(p.workflows), () => triggers.refreshSoon())
   const runs = new JsonRunStore(p.runs)
   const artifacts = new FsArtifactStore(p.artifacts)
   const versions = new JsonVersionStore(p.versions)
@@ -42,6 +52,14 @@ export function createServices(root: string, secrets: SecretBox): AppServices {
   const skills = new FolderSkillStore(p.skills)
   const engine = new DagRunEngine({ runs, artifacts, tools, skills, providers, workRoot: p.work })
   const builder = new AiWorkflowBuilder({ providers, tools, skills })
+  const triggers = new TriggerService({
+    workflows,
+    engine,
+    settings: new JsonSettingsStore<TriggerSettings>(
+      join(p.settings, 'triggers.json'),
+      DEFAULT_TRIGGER_SETTINGS
+    )
+  })
   return {
     dataDir: root,
     workflows,
@@ -54,6 +72,7 @@ export function createServices(root: string, secrets: SecretBox): AppServices {
     skills,
     engine,
     runStore: runs,
-    artifactStore: artifacts
+    artifactStore: artifacts,
+    triggers
   }
 }
