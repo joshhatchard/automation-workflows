@@ -8,6 +8,7 @@ import { useWorkflowStore } from '@/store/workflow-store'
 import { useCatalogStore } from './catalog-store'
 import { STATUS_LABELS, STATUS_TONE } from './lib/format'
 import { InputTab, LogsTab, OutputTab } from './run/RunTabs'
+import { TestTab } from './run/TestTab'
 import { useNodeRun } from './run/use-node-run'
 import { AgentSetup } from './setup/AgentSetup'
 import { CommonSetup } from './setup/CommonSetup'
@@ -27,12 +28,13 @@ export const KIND_ICONS: Record<NodeKind, LucideIcon> = {
   note: StickyNote
 }
 
-type Tab = 'setup' | 'input' | 'output' | 'logs'
+type Tab = 'setup' | 'input' | 'output' | 'logs' | 'test'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'setup', label: 'Setup' },
   { id: 'input', label: 'Input' },
   { id: 'output', label: 'Output' },
-  { id: 'logs', label: 'Logs' }
+  { id: 'logs', label: 'Logs' },
+  { id: 'test', label: 'Test' }
 ]
 
 /** Right panel: everything about the selected step, all of it editable. */
@@ -107,6 +109,7 @@ function NodeInspector({ node }: { node: WorkflowNode }) {
         {tab === 'input' && <InputTab node={node} />}
         {tab === 'output' && <OutputTab node={node} />}
         {tab === 'logs' && <LogsTab node={node} />}
+        {tab === 'test' && <TestTab node={node} onStarted={() => setTab('output')} />}
       </div>
     </div>
   )
