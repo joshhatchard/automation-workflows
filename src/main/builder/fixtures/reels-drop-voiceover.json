@@ -1,0 +1,7 @@
+{
+  "summary": "Removed the voiceover preview. Scripts still go straight into the saved content pack.",
+  "ops": [
+    { "op": "removeNode", "key": "voiceover_preview" },
+    { "op": "connect", "from": "write_scripts", "to": "save_content_pack" }
+  ]
+}

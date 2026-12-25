@@ -1,54 +1,293 @@
 import {
   Background,
   BackgroundVariant,
-  Controls,
   MiniMap,
   ReactFlow,
+  SelectionMode,
+  useReactFlow,
+  type Connection,
   type Edge,
-  type Node
+  type EdgeChangeset,
+  type IsValidConnection,
+  type NodeChangeset,
+  type NodeTypes,
+  type OnConnectEnd,
+  type Viewport
 } from '@xyflow/react'
-import { useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { validateWorkflow } from '@shared/graph'
+import type { NodeId, XY } from '@shared/types'
+import { cn } from '@/lib/utils'
+import { useRunStore } from '@/store/run-store'
+import { useUiStore } from '@/store/ui-store'
 import { useWorkflowStore } from '@/store/workflow-store'
+import { useCanvasActions } from './actions'
+import { AddStepMenu } from './AddStepMenu'
+import { useCanvasStore } from './canvas-store'
+import { bindHistory, commit } from './history'
+import { parseStatusKey, useRunStatusKey } from './hooks'
+import { CANVAS_KIND_META, NODE_HEIGHT, NODE_WIDTH } from './kinds'
+import { NoteNode } from './nodes/NoteNode'
+import { StepNode } from './nodes/StepNode'
+import { connect, connectionProblem, moveNodes } from './ops'
+import { IS_MAC, useCanvasShortcuts } from './shortcuts'
+import { statusLook, TONE_COLOR } from './status'
+import { toFlowEdges, toFlowNodes, type StepFlowNode, type StepNodeData } from './to-flow'
+import { ToolPill, ViewControls } from './Toolbar'
+import './canvas.css'
+
+const nodeTypes: NodeTypes = { step: StepNode, note: NoteNode }
+type Size = { width: number; height: number }
 
 /**
- * Placeholder canvas: shows the workflow read-only with default nodes.
- * Canvas workstream replaces this with custom nodes, editing, "+" add-step,
- * palette, tidy-up and run-status overlays.
+ * The workflow canvas. The workflow store is the source of truth: every
+ * finished edit goes through `commit` (one undo step each), while drags and
+ * resizes are shown from local state until they end.
  */
 export function Canvas() {
-  const workflow = useWorkflowStore((s) => s.workflow)
-  const select = useWorkflowStore((s) => s.select)
-  const { nodes, edges } = useMemo(() => {
-    if (!workflow) return { nodes: [] as Node[], edges: [] as Edge[] }
-    return {
-      nodes: workflow.nodes.map((n) => ({
-        id: n.id,
-        position: n.position,
-        data: { label: `${n.label}` },
-        type: 'default'
-      })),
-      edges: workflow.edges.map((e) => ({ id: e.id, source: e.source, target: e.target }))
-    }
-  }, [workflow])
-
-  if (!workflow)
+  const hasWorkflow = useWorkflowStore((s) => !!s.workflow)
+  useEffect(() => bindHistory(), [])
+  if (!hasWorkflow)
     return (
       <div className="grid h-full place-items-center text-fg-3">
         Pick a workflow or make a new one.
       </div>
     )
+  return <FlowCanvas />
+}
+
+function FlowCanvas() {
+  const workflow = useWorkflowStore((s) => s.workflow)!
+  const selectedNodeIds = useWorkflowStore((s) => s.selectedNodeIds)
+  const select = useWorkflowStore((s) => s.select)
+  const tool = useCanvasStore((s) => s.tool)
+  const selectedEdgeIds = useCanvasStore((s) => s.selectedEdgeIds)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const getContainer = useCallback(() => containerRef.current, [])
+  const actions = useCanvasActions(getContainer)
+  const rf = useReactFlow()
+  useCanvasShortcuts(actions, true)
+
+  const [dragging, setDragging] = useState<Record<NodeId, XY>>({})
+  const [measured, setMeasured] = useState<Record<NodeId, Size>>({})
+  const [resizing, setResizing] = useState<Record<NodeId, Size>>({})
+  const resizingRef = useRef(resizing)
+  resizingRef.current = resizing
+  const cache = useRef(new Map<NodeId, StepFlowNode>())
+
+  const selected = useMemo(() => new Set(selectedNodeIds), [selectedNodeIds])
+  const selectedEdges = useMemo(() => new Set(selectedEdgeIds), [selectedEdgeIds])
+
+  const issues = useMemo(() => {
+    const map = new Map<NodeId, NonNullable<StepNodeData['issues']>>()
+    for (const i of validateWorkflow(workflow)) {
+      if (!i.nodeId) continue
+      map.set(i.nodeId, [...(map.get(i.nodeId) ?? []), { level: i.level, message: i.message }])
+    }
+    return map
+  }, [workflow])
+
+  const statusKey = useRunStatusKey()
+  const statuses = useMemo(() => parseStatusKey(statusKey), [statusKey])
+
+  const nodes = useMemo(
+    () => toFlowNodes({ workflow, selected, dragging, measured, resizing, issues }, cache.current),
+    [workflow, selected, dragging, measured, resizing, issues]
+  )
+  const edges = useMemo(
+    () => toFlowEdges(workflow.edges, selectedEdges, statuses),
+    [workflow.edges, selectedEdges, statuses]
+  )
+
+  // Open each workflow where it was left, or fit it to the screen.
+  const workflowId = workflow.id
+  useEffect(() => {
+    const vp = useWorkflowStore.getState().workflow?.viewport
+    setDragging({})
+    setResizing({})
+    useCanvasStore.getState().selectEdges([])
+    useCanvasStore.getState().closeAddMenu()
+    if (vp) void rf.setViewport(vp)
+    else void rf.fitView({ padding: 80, maxZoom: 1 })
+  }, [workflowId, rf])
+
+  const onNodesChange = useCallback(
+    (changes: NodeChangeset<StepFlowNode>) => {
+      let nextSel: Set<NodeId> | null = null
+      const drag: Record<NodeId, XY> = {}
+      const done: Record<NodeId, XY> = {}
+      const dims: Record<NodeId, Size> = {}
+      const live: Record<NodeId, Size> = {}
+      const resized: NodeId[] = []
+      for (const c of changes) {
+        if (c.type === 'select') {
+          nextSel ??= new Set(useWorkflowStore.getState().selectedNodeIds)
+          if (c.selected) nextSel.add(c.id)
+          else nextSel.delete(c.id)
+        } else if (c.type === 'position' && c.position) {
+          if (c.dragging) drag[c.id] = c.position
+          else done[c.id] = c.position
+        } else if (c.type === 'dimensions' && c.dimensions) {
+          dims[c.id] = c.dimensions
+          if (c.resizing) live[c.id] = c.dimensions
+          else if (c.resizing === false) resized.push(c.id)
+        }
+      }
+      if (nextSel) select([...nextSel])
+      // a resize from the top or left also moves the note; NoteNode commits that with the size
+      const moved = Object.fromEntries(
+        Object.entries(done).filter(([id]) => !resizingRef.current[id] && !live[id])
+      )
+      if (Object.keys(moved).length) commit((wf) => moveNodes(wf, moved))
+      if (Object.keys(drag).length || Object.keys(done).length) {
+        setDragging((d) => {
+          const next = { ...d, ...drag }
+          for (const id of Object.keys(done)) delete next[id]
+          return next
+        })
+      }
+      if (Object.keys(dims).length) {
+        setMeasured((m) => {
+          const changed = Object.entries(dims).some(
+            ([id, s]) => m[id]?.width !== s.width || m[id]?.height !== s.height
+          )
+          return changed ? { ...m, ...dims } : m
+        })
+      }
+      if (Object.keys(live).length || resized.length) {
+        setResizing((r) => {
+          const next = { ...r, ...live }
+          for (const id of resized) delete next[id]
+          return next
+        })
+      }
+    },
+    [select]
+  )
+
+  const onEdgesChange = useCallback((changes: EdgeChangeset<Edge>) => {
+    const sel = new Set(useCanvasStore.getState().selectedEdgeIds)
+    let touched = false
+    for (const c of changes) {
+      if (c.type !== 'select') continue
+      touched = true
+      if (c.selected) sel.add(c.id)
+      else sel.delete(c.id)
+    }
+    if (touched) useCanvasStore.getState().selectEdges([...sel])
+  }, [])
+
+  const isValidConnection: IsValidConnection = useCallback((c) => {
+    const wf = useWorkflowStore.getState().workflow
+    return !!wf && !connectionProblem(wf, c.source, c.target)
+  }, [])
+
+  const onConnect = useCallback((c: Connection) => {
+    commit((wf) => connect(wf, c.source, c.target))
+  }, [])
+
+  // Dropping a connection on empty canvas offers to add a step there, already connected.
+  const onConnectEnd: OnConnectEnd = useCallback((_e, state) => {
+    if (state.isValid || !('fromNode' in state) || !state.fromNode || state.toNode) return
+    if (state.fromHandle?.type !== 'source') return
+    useCanvasStore.getState().openAddMenu({
+      screen: { x: state.pointer.x + 8, y: state.pointer.y - 20 },
+      flow: { x: state.to.x, y: state.to.y - NODE_HEIGHT / 2 },
+      afterId: state.fromNode.id
+    })
+  }, [])
+
+  const onDoubleClick = (e: MouseEvent<HTMLDivElement>): void => {
+    if (!(e.target as HTMLElement).classList.contains('react-flow__pane')) return
+    const r = containerRef.current!.getBoundingClientRect()
+    const p = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY })
+    useCanvasStore.getState().openAddMenu({
+      screen: { x: e.clientX - r.left, y: e.clientY - r.top },
+      flow: { x: p.x - NODE_WIDTH / 2, y: p.y - NODE_HEIGHT / 2 },
+      afterId: null
+    })
+  }
+
+  const onMoveEnd = useCallback((_e: unknown, vp: Viewport) => {
+    const cur = useWorkflowStore.getState().workflow?.viewport
+    if (cur && cur.x === vp.x && cur.y === vp.y && cur.zoom === vp.zoom) return
+    useWorkflowStore
+      .getState()
+      .update((wf) => ({ ...wf, viewport: { x: vp.x, y: vp.y, zoom: vp.zoom } }))
+  }, [])
+
+  const minimapColor = useCallback(
+    (n: StepFlowNode) => CANVAS_KIND_META[n.data.node.kind].color,
+    []
+  )
+  const minimapStroke = useCallback(
+    (n: StepFlowNode) => {
+      const s = statuses[n.id]
+      return s && s !== 'idle' ? TONE_COLOR[statusLook(s).tone] : 'transparent'
+    },
+    [statuses]
+  )
+
+  const hand = tool === 'hand'
+  const mod = IS_MAC ? 'Meta' : 'Control'
 
   return (
-    <ReactFlow
-      nodes={nodes}
-      edges={edges}
-      fitView
-      proOptions={{ hideAttribution: true }}
-      onSelectionChange={({ nodes: sel }) => select(sel.map((n) => n.id))}
+    <div
+      ref={containerRef}
+      className={cn('fb-canvas relative h-full w-full overflow-hidden', hand && 'fb-hand')}
+      onDoubleClick={onDoubleClick}
     >
-      <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="var(--dot)" />
-      <MiniMap pannable zoomable />
-      <Controls />
-    </ReactFlow>
+      <ReactFlow<StepFlowNode, Edge>
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        onConnect={onConnect}
+        onConnectEnd={onConnectEnd}
+        isValidConnection={isValidConnection}
+        onNodeClick={(_, n) => {
+          // a step waiting for the user opens its form
+          useRunStore.getState().openHumanInput(n.id)
+        }}
+        onNodeDoubleClick={(_, n) => {
+          if (n.type === 'step') useUiStore.getState().setRightPanel('inspector')
+        }}
+        onMoveEnd={onMoveEnd}
+        proOptions={{ hideAttribution: true }}
+        minZoom={0.1}
+        maxZoom={4}
+        deleteKeyCode={null}
+        selectionKeyCode={null}
+        multiSelectionKeyCode={['Shift', mod]}
+        panActivationKeyCode="Space"
+        zoomActivationKeyCode={mod}
+        selectionOnDrag={!hand}
+        selectionMode={SelectionMode.Partial}
+        panOnDrag={hand ? true : [1, 2]}
+        panOnScroll
+        zoomOnDoubleClick={false}
+        nodesDraggable={!hand}
+        connectionRadius={24}
+        defaultEdgeOptions={{ interactionWidth: 16 }}
+      >
+        <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="var(--dot)" />
+        <MiniMap<StepFlowNode>
+          pannable
+          zoomable
+          width={180}
+          height={120}
+          nodeColor={minimapColor}
+          nodeStrokeColor={minimapStroke}
+          nodeStrokeWidth={6}
+          nodeBorderRadius={6}
+          ariaLabel="Mini map"
+          className="fb-minimap"
+        />
+      </ReactFlow>
+      <ToolPill actions={actions} />
+      <ViewControls actions={actions} />
+      <AddStepMenu />
+    </div>
   )
 }
