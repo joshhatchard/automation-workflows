@@ -25,7 +25,7 @@ export function createServices(root: string, secrets: SecretBox): Services {
     DEFAULT_AI_SETTINGS
   )
   const providers = new DefaultProviderRegistry(settings, secrets)
-  const tools = new DefaultToolRegistry()
+  const tools = new DefaultToolRegistry({ dir: join(root, 'tools') })
   const skills = new FolderSkillStore(p.skills)
   const engine = new DagRunEngine({ runs, artifacts, tools, skills, providers, workRoot: p.work })
   const builder = new AiWorkflowBuilder({ providers, tools, skills })
