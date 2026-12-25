@@ -167,6 +167,8 @@ export interface Workflow {
   viewport?: Viewport
   /** Free-form tags, e.g. "reels", "research". */
   tags?: string[]
+  /** Model for agent steps whose model is set to inherit (ModelRef.inherit). */
+  defaultModel?: ModelRef
   createdAt: IsoDate
   updatedAt: IsoDate
   /** Who made the last structural change: the user or an AI build. */
