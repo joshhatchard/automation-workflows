@@ -1,54 +1,60 @@
 import { ExternalLink, FolderOpen } from 'lucide-react'
-import { useState } from 'react'
-import type { ArtifactRef } from '@shared/types'
+import { useEffect, useState } from 'react'
+import type { Artifact, ArtifactRef, NodeId, RunId } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
-import { Chip, Pre } from '../ui'
-
-const TEXT_KINDS = new Set(['text', 'markdown', 'json'])
+import { ArtifactPreview } from '@/library'
+import { Chip } from '../ui'
 
 /**
- * Files a step produced. Simple fallback until the Library's ArtifactPreview
- * lands; swap the preview body for <ArtifactPreview> then.
+ * Files a step produced in a run. A run's result only names its files, so the
+ * full records are loaded from the Library and previewed with ArtifactPreview.
  */
-export function ArtifactList({ artifacts }: { artifacts: ArtifactRef[] }) {
+export function ArtifactList({
+  artifacts,
+  runId,
+  nodeId
+}: {
+  artifacts: ArtifactRef[]
+  runId: RunId
+  nodeId: NodeId
+}) {
+  const [full, setFull] = useState<Record<string, Artifact>>({})
+  const ids = artifacts.map((a) => a.id).join(',')
+
+  useEffect(() => {
+    if (!ids) return
+    let alive = true
+    api.artifacts
+      .list({ runId, nodeId })
+      .then((list) => alive && setFull(Object.fromEntries(list.map((a) => [a.id, a]))))
+      .catch(() => alive && setFull({}))
+    return () => {
+      alive = false
+    }
+  }, [runId, nodeId, ids])
+
   if (artifacts.length === 0) return null
   return (
     <ul className="space-y-1.5">
       {artifacts.map((a) => (
-        <ArtifactRow key={a.id} artifact={a} />
+        <ArtifactRow key={a.id} artifact={a} full={full[a.id]} />
       ))}
     </ul>
   )
 }
 
-function ArtifactRow({ artifact }: { artifact: ArtifactRef }) {
+function ArtifactRow({ artifact, full }: { artifact: ArtifactRef; full?: Artifact }) {
   const [open, setOpen] = useState(false)
-  const [content, setContent] = useState<{ text?: string; url?: string } | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const canPreview =
-    TEXT_KINDS.has(artifact.kind) || ['image', 'video', 'audio'].includes(artifact.kind)
-
-  const toggle = async () => {
-    const next = !open
-    setOpen(next)
-    if (next && !content) {
-      try {
-        setContent(await api.artifacts.read(artifact.id))
-      } catch (e) {
-        setError((e as Error).message)
-      }
-    }
-  }
-
   return (
     <li className="rounded-md border border-border">
       <div className="flex items-center gap-1.5 px-2 py-1">
         <button
           className="min-w-0 flex-1 truncate text-left text-xs text-fg disabled:cursor-default"
-          disabled={!canPreview}
+          disabled={!full}
+          title={full ? 'Show a preview' : undefined}
           aria-expanded={open}
-          onClick={() => void toggle()}
+          onClick={() => setOpen((o) => !o)}
         >
           {artifact.name}
         </button>
@@ -74,20 +80,9 @@ function ArtifactRow({ artifact }: { artifact: ArtifactRef }) {
           </Button>
         )}
       </div>
-      {open && (
-        <div className="border-t border-border p-2">
-          {error && <p className="text-[11px] text-err">{error}</p>}
-          {!error && !content && <p className="text-[11px] text-fg-3">Loading…</p>}
-          {content?.text !== undefined && <Pre>{content.text}</Pre>}
-          {content?.url && artifact.kind === 'image' && (
-            <img src={content.url} alt={artifact.name} className="max-h-60 rounded" />
-          )}
-          {content?.url && artifact.kind === 'video' && (
-            <video src={content.url} controls className="max-h-60 w-full rounded" />
-          )}
-          {content?.url && artifact.kind === 'audio' && (
-            <audio src={content.url} controls className="w-full" />
-          )}
+      {open && full && (
+        <div className="max-h-96 overflow-auto border-t border-border">
+          <ArtifactPreview artifact={full} variant="full" />
         </div>
       )}
     </li>
