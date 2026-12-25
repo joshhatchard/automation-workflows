@@ -1,4 +1,10 @@
-import type { AiSettings, BuildWorkflowRequest, ProviderId, ProviderStatus } from './ai'
+import type {
+  AiSettings,
+  BuildWorkflowRequest,
+  ModelOption,
+  ProviderId,
+  ProviderStatus
+} from './ai'
 import type { Artifact, ArtifactQuery } from './artifact'
 import type { ArtifactId, McpServerId, NodeId, RunId, SkillId, ToolId, WorkflowId } from './ids'
 import type { Run, RunEvent, RunSummary, StartRunOptions } from './run'
@@ -78,6 +84,8 @@ export interface AppApi {
     /** Draft (or revise) a workflow with the connected AI. Not saved until the user saves it. */
     buildWorkflow(req: BuildWorkflowRequest): Promise<{ workflow: Workflow; notes: string }>
     testProvider(id: ProviderId): Promise<{ ok: boolean; message: string }>
+    /** Models to offer in the inspector's dropdown for this provider. */
+    models(id: ProviderId): Promise<ModelOption[]>
   }
   app: {
     version(): Promise<string>
@@ -116,7 +124,8 @@ export const API_CHANNELS = {
     'setSettings',
     'setAnthropicKey',
     'buildWorkflow',
-    'testProvider'
+    'testProvider',
+    'models'
   ],
   app: ['version', 'dataDir', 'openExternal']
 } as const satisfies { [G in ApiGroup]: readonly Exclude<keyof AppApi[G], 'onEvent'>[] }
