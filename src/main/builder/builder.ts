@@ -8,6 +8,7 @@ import { draftToPatch, type ConvertResult } from './convert'
 import { DRAFT_JSON_SCHEMA, extractJson, parseDraft, type DraftPatch } from './draft'
 import { dryRunDraft } from './dry-run'
 import { builderSystemPrompt, builderUserPrompt, retryPrompt } from './prompt'
+import { parseRequest } from './requests'
 
 export interface AiWorkflowBuilderDeps {
   providers: ProviderRegistry
@@ -59,14 +60,19 @@ export class AiWorkflowBuilder implements WorkflowBuilder {
     const ctx = { tools, skills, defaultModel }
 
     if (req.provider === 'mock') {
-      return this.finish(draftToPatch(start, dryRunDraft(req.prompt, start), ctx))
+      return this.finish(draftToPatch(start, dryRunDraft(req.prompt, start, tools), ctx))
     }
 
     const system = builderSystemPrompt({ tools, skills })
     const userPrompt = builderUserPrompt(req.prompt, start)
 
+    // "Explain" never changes the workflow, whatever the AI sends back.
+    const explainOnly = parseRequest(req.prompt).kind === 'explain'
+
     const attempt = async (prompt: string) => {
-      const answer = await this.ask(req, system, prompt)
+      const asked = await this.ask(req, system, prompt)
+      const answer: typeof asked =
+        explainOnly && asked.ok ? { ok: true, draft: { ...asked.draft, ops: [] } } : asked
       const result = answer.ok ? draftToPatch(start, answer.draft, ctx) : null
       const errors = answer.ok ? result!.errors : [answer.error]
       return { answer, result, errors }

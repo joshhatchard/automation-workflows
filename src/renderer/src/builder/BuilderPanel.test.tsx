@@ -5,6 +5,7 @@ import { createEdge, createNode, createWorkflow } from '@shared/factory'
 import type { BuildWorkflowRequest, Workflow } from '@shared/types'
 
 const saved = new Map<string, Workflow>()
+const prompts: string[] = []
 
 vi.mock('@/lib/api', () => ({
   api: {
@@ -27,6 +28,7 @@ vi.mock('@/lib/api', () => ({
       ],
       getSettings: async () => ({ defaultProvider: 'claude-code', anthropicKeySet: false }),
       buildWorkflow: async (req: BuildWorkflowRequest) => {
+        prompts.push(req.prompt)
         const base = structuredClone(saved.get(req.baseWorkflowId!)!)
         const n = createNode('agent', { label: 'Find reels', position: { x: 320, y: 0 } })
         base.nodes.push(n)
@@ -41,6 +43,7 @@ vi.mock('./PreviewFlow', () => ({ PreviewFlow: () => <div data-testid="builder-p
 
 const { BuilderPanel } = await import('./BuilderPanel')
 const { useWorkflowStore } = await import('@/store/workflow-store')
+const { useBuilderStore } = await import('./builder-store')
 
 afterEach(cleanup)
 
@@ -67,5 +70,26 @@ describe('BuilderPanel', () => {
     )
     expect(screen.queryByTestId('builder-proposal')).toBeNull()
     expect(screen.getByText('Applied.')).toBeTruthy()
+  })
+
+  it('changes only the selected step until the chip is closed', async () => {
+    useBuilderStore.setState({ messages: [], proposal: null })
+    const step = useWorkflowStore.getState().workflow!.nodes.find((n) => n.label === 'Find reels')!
+    useWorkflowStore.getState().select([step.id])
+    render(<BuilderPanel />)
+
+    expect(screen.getByTestId('builder-focus').textContent).toContain('Changing Find reels only')
+    fireEvent.click(screen.getByText('Use Sonnet for this step')) // starter fills the box
+    fireEvent.click(screen.getByLabelText('Send'))
+    await screen.findByText('About Find reels')
+    expect(prompts.at(-1)).toContain('About the selected step "Find reels"')
+    expect(prompts.at(-1)).toContain('Use Sonnet for this step')
+
+    fireEvent.click(screen.getByText('Discard'))
+    fireEvent.click(screen.getByLabelText('Change the whole workflow instead'))
+    expect(screen.queryByTestId('builder-focus')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'add captions' } })
+    fireEvent.click(screen.getByLabelText('Send'))
+    await waitFor(() => expect(prompts.at(-1)).toBe('add captions'))
   })
 })

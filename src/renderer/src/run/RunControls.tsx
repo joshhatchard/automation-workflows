@@ -1,4 +1,13 @@
-import { Check, ChevronDown, FlaskConical, History, LoaderCircle, Play, Square } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  FlaskConical,
+  GitCompare,
+  History,
+  LoaderCircle,
+  Play,
+  Square
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { HumanField, Workflow } from '@shared/types'
 import { Button } from '@/components/ui/button'
@@ -21,6 +30,7 @@ function RunPicker({ workflowId }: { workflowId: string }) {
   const dryRunIds = useRunStore((s) => s.dryRunIds)
   const setActive = useRunStore((s) => s.setActive)
   const loadHistory = useRunStore((s) => s.loadHistory)
+  const openCompare = useRunStore((s) => s.openCompare)
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -93,6 +103,26 @@ function RunPicker({ workflowId }: { workflowId: string }) {
                 </button>
               )
             })
+          )}
+          {runs.length > 1 && (
+            <button
+              role="menuitem"
+              type="button"
+              onClick={() => {
+                // the shown run against the one before it, or the two newest
+                const i = Math.max(
+                  0,
+                  runs.findIndex((r) => r.id === activeRunId)
+                )
+                const later = runs[i === runs.length - 1 ? i - 1 : i]!
+                const earlier = runs[runs.indexOf(later) + 1]!
+                void openCompare(earlier.id, later.id)
+                setOpen(false)
+              }}
+              className="mt-1 flex w-full items-center gap-2 rounded-md border-t border-border px-2 py-1.5 text-left text-[11px] text-fg-2 hover:bg-panel-2 hover:text-fg"
+            >
+              <GitCompare size={12} /> Compare runs
+            </button>
           )}
         </div>
       )}

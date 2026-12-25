@@ -489,7 +489,7 @@ describe('DagRunEngine', () => {
   it('swaps every agent to the offline mock for a dry run', async () => {
     await setup()
     const a = agent('Real')
-    const run = await settle(await engine.start(chain(a).wf, { dryRun: true } as never))
+    const run = await settle(await engine.start(chain(a).wf, { dryRun: true }))
     expect(run.status).toBe('succeeded')
     expect(h.scripted.requests).toHaveLength(0)
     expect(run.workflow.nodes.find((n) => n.id === a.id)).toMatchObject({
@@ -528,13 +528,143 @@ describe('DagRunEngine', () => {
     expect((await h.runs.get('r2'))!.status).toBe('waiting')
   })
 
+  it('follows only the connections whose condition is true', async () => {
+    await setup({
+      script: async function* () {
+        yield { type: 'done', text: '{"approved": false, "score": 4}' }
+      }
+    })
+    const wf = createWorkflow('Branch')
+    const start = wf.nodes[0]!
+    const judge = agent('Judge', { outputFormat: 'json' }, [start.key])
+    const publish = createNode('output', {
+      label: 'Publish',
+      takenKeys: ['judge'],
+      config: { template: 'publish {{input}}', fileName: 'publish.md' }
+    })
+    const afterPublish = createNode('output', {
+      label: 'After publish',
+      takenKeys: ['judge', 'publish'],
+      config: { fileName: 'after.md' }
+    })
+    const rework = createNode('output', {
+      label: 'Rework',
+      takenKeys: ['judge', 'publish', 'after_publish'],
+      config: { template: 'rework {{output}}', fileName: 'rework.md' }
+    })
+    const final = createNode('output', {
+      label: 'Final',
+      takenKeys: ['judge', 'publish', 'after_publish', 'rework'],
+      config: { fileName: 'final.md' }
+    })
+    judge.position = { x: 100, y: 0 }
+    publish.position = { x: 200, y: -100 }
+    afterPublish.position = { x: 300, y: -100 }
+    rework.position = { x: 200, y: 100 }
+    final.position = { x: 400, y: 0 }
+    wf.nodes.push(judge, publish, afterPublish, rework, final)
+    wf.edges.push(
+      createEdge(start.id, judge.id),
+      { ...createEdge(judge.id, publish.id), condition: '{{output.json.approved}}' },
+      createEdge(publish.id, afterPublish.id),
+      {
+        ...createEdge(judge.id, rework.id),
+        condition: 'not {{output.json.approved}} and {{output.json.score}} < 5'
+      },
+      createEdge(afterPublish.id, final.id),
+      createEdge(rework.id, final.id)
+    )
+    const run = await settle(await engine.start(wf))
+    expect(run.status).toBe('succeeded')
+    expect(run.nodes[publish.id]!.status).toBe('skipped')
+    expect(run.nodes[publish.id]!.error).toBeUndefined()
+    expect(run.nodes[publish.id]!.logs.at(-1)!.message).toContain('branch')
+    expect(run.nodes[afterPublish.id]!.status).toBe('skipped')
+    expect(run.nodes[rework.id]!.status).toBe('succeeded')
+    // Final joins both branches but only gets the one that ran.
+    expect(run.nodes[final.id]!.resolvedInput!.prompt).toBe('## Rework\n\nrework')
+  })
+
+  it('fails a step whose incoming condition is broken', async () => {
+    await setup()
+    const a = agent('A', { model: { provider: 'mock' } })
+    const out = createNode('output', { label: 'Out', takenKeys: ['a'] })
+    const { wf } = chain(a, out)
+    wf.edges[1]!.condition = '{{output.json.x} > 2'
+    const run = await settle(await engine.start(wf))
+    expect(run.status).toBe('failed')
+    expect(run.nodes[out.id]!.error).toBe(
+      'The condition after "A" can\'t be read: A {{ has no closing }}.'
+    )
+  })
+
+  it('logs time and cost when an agent finishes', async () => {
+    await setup()
+    const a = agent('Writer')
+    const run = await settle(await engine.start(chain(a).wf))
+    const last = run.nodes[a.id]!.logs.at(-1)!.message
+    expect(last).toMatch(/^Took \d+(\.\d)?m?s · \$0\.010 · 1 in \/ 2 out tokens$/)
+  })
+
+  it('carries on past an optional step that fails', async () => {
+    await setup({
+      tools: [
+        fakeTool('frames', () => ({ ok: true, text: '' }), {
+          name: 'Frames',
+          available: false,
+          reason: 'ffmpeg not found'
+        })
+      ]
+    })
+    const wf = createWorkflow('Optional')
+    const start = wf.nodes[0]!
+    const frames = createNode('tool', {
+      label: 'Frames',
+      takenKeys: [start.key],
+      config: { toolId: 'frames', params: {} }
+    })
+    frames.continueOnError = true
+    const hooks = agent(
+      'Hooks',
+      { model: { provider: 'mock' }, inputTemplate: 'Frames: [{{steps.frames.text}}]' },
+      ['frames']
+    )
+    const out = createNode('output', { label: 'Out', takenKeys: ['frames', 'hooks'] })
+    frames.position = { x: 100, y: 0 }
+    hooks.position = { x: 200, y: 0 }
+    out.position = { x: 300, y: 0 }
+    wf.nodes.push(frames, hooks, out)
+    wf.edges.push(
+      createEdge(start.id, frames.id),
+      createEdge(frames.id, hooks.id),
+      createEdge(frames.id, out.id),
+      createEdge(hooks.id, out.id)
+    )
+
+    const run = await settle(await engine.start(wf))
+    expect(run.status).toBe('succeeded')
+    expect(run.error).toBeUndefined()
+    const f = run.nodes[frames.id]!
+    expect(f.status).toBe('failed')
+    expect(f.error).toBe("Frames isn't available: ffmpeg not found")
+    expect(f.output).toEqual({ text: '', artifacts: [] })
+    expect(f.logs.at(-1)).toMatchObject({ level: 'warn' })
+    expect(f.logs.at(-1)!.message).toContain('optional')
+    const h = run.nodes[hooks.id]!
+    expect(h.status).toBe('succeeded')
+    expect(h.resolvedInput!.prompt).toBe('Frames: []')
+    expect(h.logs.some((l) => l.message.includes('were empty'))).toBe(false)
+    // {{input}} leaves the failed optional step out.
+    expect(run.nodes[out.id]!.resolvedInput!.prompt).toMatch(/^## Hooks\n\n/)
+  })
+
   it('runs the reels template end to end as a dry run', async () => {
     await setup({
       tools: [
-        fakeTool('video_frames', (input) => ({
-          ok: true,
-          text: `Frames from ${JSON.stringify((input as { urls: unknown }).urls)}`
-        })),
+        fakeTool('video_frames', () => ({ ok: true, text: '' }), {
+          available: false,
+          reason: 'ffmpeg not found'
+        }),
         fakeTool('text_to_speech', () => ({ ok: true, text: 'voiceover.aiff' })),
         fakeTool('web_search', () => ({ ok: true, text: 'results' })),
         fakeTool('web_fetch', () => ({ ok: true, text: 'page' }))
@@ -545,7 +675,7 @@ describe('DagRunEngine', () => {
     const runId = await engine.start(wf, {
       dryRun: true,
       triggerInputs: { references: 'https://www.instagram.com/reel/abc', niche: 'design students' }
-    } as never)
+    })
 
     let run = await settle(runId)
     expect(run.status).toBe('waiting')
@@ -555,9 +685,9 @@ describe('DagRunEngine', () => {
 
     run = await settle(runId)
     expect(run.status).toBe('waiting')
-    expect(run.nodes[key('extract_key_frames')]!.output!.text).toBe(
-      'Frames from ["example — example"]'
-    )
+    // Frame extraction is optional in the template: without ffmpeg it fails and the run carries on.
+    expect(run.nodes[key('extract_key_frames')]!.status).toBe('failed')
+    expect(run.nodes[key('break_down_the_hooks')]!.status).toBe('succeeded')
     const choose = run.nodes[key('choose_hooks_to_film')]!
     expect(choose.status).toBe('waiting_input')
     await engine.submitHumanInput(runId, choose.nodeId, { hooks: 'Hook one\nHook two' })

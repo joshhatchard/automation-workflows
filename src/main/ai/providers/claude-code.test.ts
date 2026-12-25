@@ -1,3 +1,5 @@
+import { readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AiEvent, AiRequest, AiSettings } from '@shared/types'
 import { fakeFind, fakeSpawner, fixtureLines } from '../fixtures/fake-spawner'
@@ -121,6 +123,7 @@ describe('ClaudeStreamParser', () => {
     const [e] = p.finish({ code: 1, aborted: false, stderr: 'boom\nerror: unknown option' })
     expect(e).toEqual({
       type: 'error',
+      code: 'other',
       message: 'Claude Code stopped without an answer (exit code 1): boom error: unknown option'
     })
   })
@@ -175,7 +178,7 @@ describe('ClaudeCodeProvider', () => {
     const events = await collect(
       p.run({ prompt: 'x', outputFormat: 'text', cwd: '/w' }, { signal: ctrl.signal })
     )
-    expect(events).toEqual([{ type: 'error', message: 'Cancelled' }])
+    expect(events).toEqual([{ type: 'error', message: 'Cancelled', code: 'cancelled' }])
   })
 
   it('says when Claude Code is missing', async () => {
@@ -243,5 +246,231 @@ describe('ClaudeCodeProvider', () => {
     const args = spawner.calls[0]!.args
     expect(args).toContain('--max-turns')
     expect(args[args.indexOf('--output-format') + 1]).toBe('json')
+  })
+})
+
+describe('ClaudeCodeProvider with the tool bridge', () => {
+  it('serves app tools over MCP and maps their calls back', async () => {
+    const opened: { tools: string[]; closed: boolean }[] = []
+    const bridge = {
+      async open(tools: { id: string }[]) {
+        const rec = { tools: tools.map((t) => t.id), closed: false }
+        opened.push(rec)
+        return {
+          url: 'http://127.0.0.1:5555/mcp/abc',
+          token: 'tok',
+          names: new Map([['video_frames', 'video_frames']]),
+          close: () => void (rec.closed = true)
+        }
+      },
+      dispose: async () => {}
+    }
+    let config: unknown = null
+    const stream = [
+      JSON.stringify({
+        type: 'assistant',
+        message: {
+          id: 'm1',
+          content: [
+            {
+              type: 'tool_use',
+              id: 'tu',
+              name: 'mcp__flowboard__video_frames',
+              input: { url: 'x' }
+            }
+          ]
+        },
+        parent_tool_use_id: null
+      }),
+      JSON.stringify({
+        type: 'user',
+        message: {
+          content: [{ type: 'tool_result', tool_use_id: 'tu', content: '12 frames saved' }]
+        },
+        parent_tool_use_id: null
+      }),
+      JSON.stringify({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        result: 'ok',
+        usage: {}
+      })
+    ]
+    const spawner = fakeSpawner(() => ({
+      lines: stream,
+      onSpawn: ({ args }) => {
+        const path = args[args.indexOf('--mcp-config') + 1] ?? ''
+        expect(path.startsWith('/work')).toBe(false)
+        config = JSON.parse(readFileSync(path, 'utf8'))
+        expect(statSync(path).mode & 0o077).toBe(0)
+      }
+    }))
+    const p = new ClaudeCodeProvider({
+      getSettings: settings,
+      spawner,
+      findBinary: fakeFind('/bin/claude'),
+      bridge
+    })
+    const events = await collect(
+      p.run(
+        {
+          prompt: 'x',
+          outputFormat: 'text',
+          cwd: '/work/r',
+          tools: [tool('web_search'), tool('video_frames')]
+        },
+        {
+          signal: new AbortController().signal,
+          executeTool: async () => ({ ok: true, content: '' })
+        }
+      )
+    )
+    expect(opened).toEqual([{ tools: ['video_frames'], closed: true }])
+    expect(config).toEqual({
+      mcpServers: {
+        flowboard: {
+          type: 'http',
+          url: 'http://127.0.0.1:5555/mcp/abc',
+          headers: { Authorization: 'Bearer tok' },
+          timeout: 1_800_000
+        }
+      }
+    })
+    const args = spawner.calls[0]!.args
+    expect(args[args.indexOf('--allowedTools') + 1]).toBe('WebSearch,mcp__flowboard')
+    expect(args).not.toContain('tok')
+    expect(events).toContainEqual({
+      type: 'tool_call',
+      callId: 'tu',
+      toolId: 'video_frames',
+      input: { url: 'x' }
+    })
+    expect(events).toContainEqual({
+      type: 'tool_result',
+      callId: 'tu',
+      ok: true,
+      summary: '12 frames saved'
+    })
+  })
+
+  it('skips the bridge when every tool is built in', async () => {
+    let opened = false
+    const bridge = {
+      async open() {
+        opened = true
+        throw new Error('should not open')
+      },
+      dispose: async () => {}
+    }
+    const spawner = fakeSpawner(() => ({ lines: fixtureLines('claude-code-json.jsonl') }))
+    const p = new ClaudeCodeProvider({
+      getSettings: settings,
+      spawner,
+      findBinary: fakeFind('/bin/claude'),
+      bridge
+    })
+    await collect(
+      p.run(
+        { prompt: 'x', outputFormat: 'text', cwd: '/w', tools: [tool('web_fetch')] },
+        {
+          signal: new AbortController().signal,
+          executeTool: async () => ({ ok: true, content: '' })
+        }
+      )
+    )
+    expect(opened).toBe(false)
+    expect(spawner.calls[0]!.args).not.toContain('--mcp-config')
+  })
+})
+
+describe('Claude Code limits and skills', () => {
+  it('turns a session limit into a usage_limit error with the reset time', () => {
+    const end = parse('claude-code-session-limit.jsonl').at(-1)
+    expect(end).toMatchObject({ type: 'error', code: 'usage_limit', retryAt: expect.any(String) })
+    expect((end as { message: string }).message).toMatch(/session limit/)
+  })
+
+  it('uses the reset time from an api_retry event when there is one', () => {
+    const p = new ClaudeStreamParser({ outputFormat: 'text' })
+    p.push(
+      JSON.stringify({
+        type: 'system',
+        subtype: 'api_retry',
+        attempt: 1,
+        error: 'rate_limit',
+        usage_limit: { resets_at: 1767225600 }
+      })
+    )
+    p.push(
+      JSON.stringify({
+        type: 'result',
+        subtype: 'success',
+        is_error: true,
+        result: 'Usage limit reached · wrapping up'
+      })
+    )
+    expect(p.finish({ code: 1, aborted: false, stderr: '' })[0]).toMatchObject({
+      code: 'usage_limit',
+      retryAt: new Date(1767225600 * 1000).toISOString()
+    })
+  })
+
+  it('calls a 429 a rate limit', () => {
+    const p = new ClaudeStreamParser({ outputFormat: 'text' })
+    p.push(
+      JSON.stringify({
+        type: 'result',
+        subtype: 'success',
+        is_error: true,
+        result: 'API Error',
+        api_error_status: 429
+      })
+    )
+    expect(p.finish({ code: 1, aborted: false, stderr: '' })[0]).toMatchObject({
+      code: 'rate_limit'
+    })
+  })
+
+  it('gives skills as folders through --add-dir, outside the work folder', async () => {
+    let skillFile = ''
+    const spawner = fakeSpawner(() => ({
+      lines: fixtureLines('claude-code-json.jsonl'),
+      onSpawn: ({ args }) => {
+        const root = args[args.indexOf('--add-dir') + 1] ?? ''
+        expect(root.startsWith('/work')).toBe(false)
+        skillFile = readFileSync(
+          join(root, '.claude', 'skills', 'hook-writing', 'SKILL.md'),
+          'utf8'
+        )
+      }
+    }))
+    const p = new ClaudeCodeProvider({
+      getSettings: settings,
+      spawner,
+      findBinary: fakeFind('/bin/claude')
+    })
+    await collect(
+      p.run(
+        {
+          prompt: 'x',
+          outputFormat: 'text',
+          cwd: '/work/r',
+          system: 'Be brief.',
+          skills: [
+            { id: 'sk', name: 'Hook writing', description: 'Hooks', instructions: 'Write 3 hooks.' }
+          ]
+        },
+        { signal: new AbortController().signal }
+      )
+    )
+    expect(skillFile).toContain('Write 3 hooks.')
+    const args = spawner.calls[0]!.args
+    expect(args[args.indexOf('--tools') + 1]).toBe('Skill')
+    expect(args[args.indexOf('--allowedTools') + 1]).toBe('Skill')
+    const system = args[args.indexOf('--append-system-prompt') + 1] ?? ''
+    expect(system.startsWith('Be brief.')).toBe(true)
+    expect(system).toMatch(/hook-writing/)
+    expect(system).not.toMatch(/Write 3 hooks/)
   })
 })
