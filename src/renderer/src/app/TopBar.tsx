@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react'
+import { History, Sparkles } from 'lucide-react'
 import { validateWorkflow } from '@shared/graph'
 import { Button } from '@/components/ui/button'
 import { RunControls } from '@/run/RunControls'
@@ -6,7 +6,7 @@ import { useUiStore } from '@/store/ui-store'
 import { useWorkflowStore } from '@/store/workflow-store'
 import { AiStatus } from './AiStatus'
 
-/** Workflow name, save state, AI status, Run controls (from the run screens) and Build with AI. */
+/** Workflow name, save state, AI status, History, Build with AI and Run controls (from the run screens). */
 export function TopBar() {
   const workflow = useWorkflowStore((s) => s.workflow)
   const dirty = useWorkflowStore((s) => s.dirty)
@@ -34,6 +34,18 @@ export function TopBar() {
       )}
       <div className="flex-1" />
       <AiStatus />
+      {workflow && (
+        <Button
+          variant={rightPanel === 'history' ? 'secondary' : 'ghost'}
+          size="icon"
+          className="no-drag"
+          title="Version history"
+          aria-label="Version history"
+          onClick={() => setRightPanel(rightPanel === 'history' ? 'inspector' : 'history')}
+        >
+          <History size={14} />
+        </Button>
+      )}
       <Button
         variant={rightPanel === 'builder' ? 'ai' : 'ghost'}
         className="no-drag"
