@@ -1,0 +1,13 @@
+{
+  "summary": "Find similar viral reels answered in prose instead of the reels list. I made its instructions ask for the JSON list only and lowered the count so it finishes inside its turns.",
+  "ops": [
+    {
+      "op": "updateNode",
+      "key": "find_similar_viral_reels",
+      "config": {
+        "instructions": "Find 10 recent viral reels similar to the references. Answer only with the JSON object described by the schema: a \"reels\" list where each item has title, url and why. No other text.",
+        "maxTurns": 15
+      }
+    }
+  ]
+}

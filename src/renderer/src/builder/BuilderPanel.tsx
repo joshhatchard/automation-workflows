@@ -1,10 +1,10 @@
-import { ArrowUp, Check, Crosshair, Loader2, Sparkles, X } from 'lucide-react'
+import { ArrowUp, BookOpen, Check, Crosshair, Loader2, Sparkles, Wrench, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ProviderId } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useWorkflowStore } from '@/store/workflow-store'
-import { useBuilderStore, type Proposal } from './builder-store'
+import { useBuilderStore, useFailedSteps, type Proposal } from './builder-store'
 import type { ChangeKind } from './diff'
 import { STARTERS } from './focus'
 import { PreviewFlow } from './PreviewFlow'
@@ -17,6 +17,8 @@ export function BuilderPanel() {
     useBuilderStore()
   const { send, apply, discard, setProvider, setModel, loadProviders, reset, dismissFocus } =
     useBuilderStore()
+  const { explain, fixStep } = useBuilderStore()
+  const failed = useFailedSteps()
   const [draft, setDraft] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -54,11 +56,22 @@ export function BuilderPanel() {
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
         <Sparkles size={14} className="text-ai" />
-        <span className="font-semibold">Build with AI</span>
+        <span className="whitespace-nowrap font-semibold">Build with AI</span>
         <div className="flex-1" />
+        {!isNew && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void explain()}
+            disabled={busy}
+            title="Explain this workflow in plain words"
+          >
+            <BookOpen size={12} /> Explain
+          </Button>
+        )}
         <select
           aria-label="AI to use"
-          className="max-w-36 rounded bg-panel-2 px-1.5 py-1 text-[11px] outline-none"
+          className="min-w-0 max-w-32 rounded bg-panel-2 px-1.5 py-1 text-[11px] outline-none"
           value={provider}
           onChange={(e) => setProvider(e.target.value as ProviderId)}
           disabled={busy}
@@ -80,6 +93,26 @@ export function BuilderPanel() {
             value={model}
             onChange={(e) => setModel(e.target.value)}
           />
+        </div>
+      )}
+
+      {failed.length > 0 && (
+        <div className="space-y-1 border-b border-border px-3 py-2" data-testid="builder-failed">
+          {failed.slice(0, 3).map((f) => (
+            <div key={f.id} className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-[11px]" title={f.error}>
+                <span className="text-err">●</span> “{f.label}” failed in the last run
+              </span>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void fixStep(f.id)}
+              >
+                <Wrench size={11} /> Fix with AI
+              </Button>
+            </div>
+          ))}
         </div>
       )}
 
