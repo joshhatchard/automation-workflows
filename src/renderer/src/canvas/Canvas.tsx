@@ -40,7 +40,7 @@ import { statusLook, TONE_COLOR } from './status'
 import { StepSearch } from './StepSearch'
 import { toFlowEdges, toFlowNodes, type StepFlowNode, type StepNodeData } from './to-flow'
 import { ToolPill, ViewControls } from './Toolbar'
-import './canvas.css'
+import './canvas-styles.css'
 
 const nodeTypes: NodeTypes = { step: StepNode, note: NoteNode, section: SectionNode }
 type Size = { width: number; height: number }

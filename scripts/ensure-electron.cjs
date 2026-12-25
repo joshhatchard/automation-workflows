@@ -7,6 +7,11 @@
 const fs = require('node:fs')
 const path = require('node:path')
 
+if (process.env.ELECTRON_SKIP_BINARY_DOWNLOAD === '1') {
+  console.log('ELECTRON_SKIP_BINARY_DOWNLOAD=1, not downloading Electron')
+  process.exit(0)
+}
+
 try {
   const exe = require('electron') // downloads the binary if it's missing
   if (typeof exe !== 'string' || !fs.existsSync(exe)) throw new Error(`not found at ${exe}`)
