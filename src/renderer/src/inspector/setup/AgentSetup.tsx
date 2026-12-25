@@ -5,6 +5,7 @@ import { TemplateEditor } from '../TemplateEditor'
 import { useNodeEdit } from '../use-node-edit'
 import { Checkbox, Chip, Field, Notice, Section, Select, TextInput } from '../ui'
 import { JsonSchemaEditor } from './JsonSchemaEditor'
+import { ModelPicker } from './ModelPicker'
 
 const PROVIDER_FALLBACK: { id: ProviderId; label: string }[] = [
   { id: 'claude-code', label: 'Claude Code' },
@@ -12,12 +13,6 @@ const PROVIDER_FALLBACK: { id: ProviderId; label: string }[] = [
   { id: 'anthropic', label: 'Anthropic API' },
   { id: 'mock', label: 'Dry run (no AI)' }
 ]
-
-/** Suggestions only: any model name the provider accepts can be typed. */
-export const MODEL_SUGGESTIONS: Partial<Record<ProviderId, string[]>> = {
-  'claude-code': ['sonnet', 'opus', 'haiku'],
-  anthropic: ['claude-sonnet-5-6', 'claude-opus-5-6', 'claude-haiku-5-5']
-}
 
 export function AgentSetup({ node }: { node: AgentNode }) {
   const { setConfig } = useNodeEdit(node.id)
@@ -79,20 +74,10 @@ export function AgentSetup({ node }: { node: AgentNode }) {
               ))}
             </Select>
           </Field>
-          <Field label="Model" htmlFor="insp-model">
-            <TextInput
-              id="insp-model"
-              list="insp-model-suggestions"
-              placeholder="Default"
-              value={c.model.model ?? ''}
-              onChange={(e) => set({ model: { ...c.model, model: e.target.value || undefined } })}
-            />
-            <datalist id="insp-model-suggestions">
-              {(MODEL_SUGGESTIONS[c.model.provider] ?? []).map((m) => (
-                <option key={m} value={m} />
-              ))}
-            </datalist>
-          </Field>
+          <ModelPicker
+            model={c.model}
+            onChange={(model) => set({ model: { ...c.model, model } })}
+          />
         </div>
         {current && !current.available && (
           <Notice tone="warning">{current.reason ?? `${current.label} isn’t available.`}</Notice>

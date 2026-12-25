@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type {
@@ -8,8 +8,10 @@ import type {
   AiSettings,
   ModelOption,
   ProviderStatus,
-  ProviderTestResult
+  ProviderTestResult,
+  ToolCallExecutor
 } from '@shared/types'
+import { BRIDGE_SERVER_NAME, type BridgeSession, type ToolBridge } from '../bridge/tool-bridge'
 import { childEnv, findBinary } from '../cli/find-binary'
 import { runToEnd, spawnProcess, stderrTail, type Spawner } from '../cli/process'
 import { CLAUDE_CODE_TOOL_MAP, parseJsonAnswer, partitionTools, summarize } from '../shared'
@@ -29,6 +31,8 @@ import { CLAUDE_CODE_TOOL_MAP, parseJsonAnswer, partitionTools, summarize } from
 
 export interface ClaudeCodeDeps {
   getSettings: () => Promise<AiSettings>
+  /** Serves the app's own tools to the CLI over MCP (tools it has no built-in for). */
+  bridge?: ToolBridge
   spawner?: Spawner
   findBinary?: typeof findBinary
 }
@@ -52,8 +56,26 @@ export const CLAUDE_CODE_MODELS: ModelOption[] = [
   { id: 'fable', label: 'Fable', description: 'Most capable, uses the most' }
 ]
 
-export function buildClaudeArgs(req: AiRequest): string[] {
+const BRIDGE_TOOL_PREFIX = `mcp__${BRIDGE_SERVER_NAME}__`
+
+/** Claude Code's --mcp-config JSON for a bridge session. */
+export function bridgeMcpConfig(session: Pick<BridgeSession, 'url' | 'token'>): string {
+  return JSON.stringify({
+    mcpServers: {
+      [BRIDGE_SERVER_NAME]: {
+        type: 'http',
+        url: session.url,
+        headers: { Authorization: `Bearer ${session.token}` },
+        // Video and voice tools can take minutes.
+        timeout: 30 * 60_000
+      }
+    }
+  })
+}
+
+export function buildClaudeArgs(req: AiRequest, extra: { mcpConfigPath?: string } = {}): string[] {
   const { native } = partitionTools(req.tools, CLAUDE_CODE_TOOL_MAP)
+  const allowed = extra.mcpConfigPath ? [...native, `mcp__${BRIDGE_SERVER_NAME}`] : native
   const args = [
     '-p',
     '--output-format',
@@ -64,8 +86,8 @@ export function buildClaudeArgs(req: AiRequest): string[] {
     '--permission-mode',
     'dontAsk',
     '--no-session-persistence',
-    // Only the work folder's own settings and MCP servers, so a run behaves the
-    // same on every machine. The CLI's sign-in is unaffected.
+    // Only the work folder's own settings, and only our MCP bridge, so a run
+    // behaves the same on every machine. The CLI's sign-in is unaffected.
     '--setting-sources',
     'project',
     '--strict-mcp-config',
@@ -73,7 +95,8 @@ export function buildClaudeArgs(req: AiRequest): string[] {
     '--tools',
     native.join(',')
   ]
-  if (native.length) args.push('--allowedTools', native.join(','))
+  if (allowed.length) args.push('--allowedTools', allowed.join(','))
+  if (extra.mcpConfigPath) args.push('--mcp-config', extra.mcpConfigPath)
   if (req.model) args.push('--model', req.model)
   if (req.maxTurns && req.maxTurns > 0) args.push('--max-turns', String(req.maxTurns))
   const system = systemFor(req)
@@ -99,7 +122,19 @@ export class ClaudeStreamParser {
   private result: Json | null = null
   private readonly toolCalls = new Map<string, string>()
 
-  constructor(private readonly req: Pick<AiRequest, 'outputFormat' | 'jsonSchema'>) {}
+  constructor(
+    private readonly req: Pick<AiRequest, 'outputFormat' | 'jsonSchema'>,
+    /** MCP tool name -> Flowboard tool id, for calls that went through the bridge. */
+    private readonly bridgeNames?: Map<string, string>
+  ) {}
+
+  private toolIdFor(name: string): string {
+    if (name.startsWith(BRIDGE_TOOL_PREFIX)) {
+      const short = name.slice(BRIDGE_TOOL_PREFIX.length)
+      return this.bridgeNames?.get(short) ?? short
+    }
+    return REVERSE_TOOL_MAP[name] ?? name
+  }
 
   push(line: string): AiEvent[] {
     const trimmed = line.trim()
@@ -162,7 +197,7 @@ export class ClaudeStreamParser {
         const name = String(block.name ?? 'tool')
         // --json-schema answers arrive as a StructuredOutput tool call; that's the answer, not a tool.
         if (name === 'StructuredOutput') continue
-        const toolId = REVERSE_TOOL_MAP[name] ?? name
+        const toolId = this.toolIdFor(name)
         this.toolCalls.set(block.id, toolId)
         out.push({ type: 'tool_call', callId: block.id, toolId, input: block.input ?? {} })
       }
@@ -348,22 +383,35 @@ export class ClaudeCodeProvider implements AiProvider {
     }
   }
 
-  async *run(req: AiRequest, opts: { signal: AbortSignal }): AsyncIterable<AiEvent> {
+  async *run(
+    req: AiRequest,
+    opts: { signal: AbortSignal; executeTool?: ToolCallExecutor }
+  ): AsyncIterable<AiEvent> {
     const bin = await this.binary()
     if (!bin) {
       yield { type: 'error', message: NOT_INSTALLED }
       return
     }
-    // CLI agents always get a folder of their own, never a git repo or the app folder.
-    const tempDir = req.cwd ? null : await mkdtemp(join(tmpdir(), 'flowboard-claude-'))
+    // Scratch folder for the bridge config (kept out of the work folder so it
+    // isn't picked up as an output), and the cwd for runs without a work folder.
+    // CLI agents never run in a git repo or the app folder.
+    const scratch = await mkdtemp(join(tmpdir(), 'flowboard-claude-'))
+    let session: BridgeSession | null = null
     try {
-      const child = this.spawner(bin, buildClaudeArgs(req), {
-        cwd: req.cwd ?? tempDir!,
+      const { unsupported } = partitionTools(req.tools, CLAUDE_CODE_TOOL_MAP)
+      let mcpConfigPath: string | undefined
+      if (unsupported.length && this.deps.bridge && opts.executeTool) {
+        session = await this.deps.bridge.open(unsupported, opts.executeTool)
+        mcpConfigPath = join(scratch, 'mcp.json')
+        await writeFile(mcpConfigPath, bridgeMcpConfig(session), { mode: 0o600 })
+      }
+      const child = this.spawner(bin, buildClaudeArgs(req, { mcpConfigPath }), {
+        cwd: req.cwd ?? scratch,
         env: childEnv(bin),
         stdin: req.prompt,
         signal: opts.signal
       })
-      const parser = new ClaudeStreamParser(req)
+      const parser = new ClaudeStreamParser(req, session?.names)
       for await (const line of child.lines) for (const e of parser.push(line)) yield e
       const exit = await child.exit
       for (const e of parser.finish({
@@ -373,7 +421,8 @@ export class ClaudeCodeProvider implements AiProvider {
       }))
         yield e
     } finally {
-      if (tempDir) await rm(tempDir, { recursive: true, force: true })
+      session?.close()
+      await rm(scratch, { recursive: true, force: true })
     }
   }
 }

@@ -123,7 +123,7 @@ export function OutputTab({ node }: { node: WorkflowNode }) {
       {out.json !== undefined && <Block title="Data" text={json(out.json)} />}
       {out.artifacts.length > 0 && (
         <Section title="Files">
-          <ArtifactList artifacts={out.artifacts} />
+          <ArtifactList artifacts={out.artifacts} runId={run.id} nodeId={node.id} />
         </Section>
       )}
     </div>

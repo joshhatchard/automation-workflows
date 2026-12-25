@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ProviderStatus, Skill, ToolDefinition } from '@shared/types'
+import type { ModelOption, ProviderId, ProviderStatus, Skill, ToolDefinition } from '@shared/types'
 import { api } from '@/lib/api'
 
 /**
@@ -13,8 +13,13 @@ interface CatalogState {
   loaded: boolean
   loading: boolean
   error: string | null
+  /** Models each provider offers, loaded on first use. Missing = not loaded yet. */
+  models: Partial<Record<ProviderId, ModelOption[]>>
   load(force?: boolean): Promise<void>
+  loadModels(provider: ProviderId, force?: boolean): Promise<void>
 }
+
+const modelRequests = new Map<ProviderId, Promise<void>>()
 
 export const useCatalogStore = create<CatalogState>((set, get) => ({
   providers: [],
@@ -23,6 +28,20 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
   loaded: false,
   loading: false,
   error: null,
+  models: {},
+  loadModels(provider, force) {
+    if (!force && (get().models[provider] || modelRequests.has(provider)))
+      return modelRequests.get(provider) ?? Promise.resolve()
+    const req = Promise.resolve()
+      .then(() => api.ai.models(provider))
+      .catch(() => [] as ModelOption[])
+      .then((list) => {
+        set((s) => ({ models: { ...s.models, [provider]: list } }))
+      })
+      .finally(() => modelRequests.delete(provider))
+    modelRequests.set(provider, req)
+    return req
+  },
   async load(force) {
     if (get().loading || (get().loaded && !force)) return
     set({ loading: true })

@@ -12,16 +12,17 @@ import type {
   ToolId,
   ToolResult
 } from '@shared/types'
-import { NotImplementedError, type ToolRegistry } from '../services'
+import type { ToolRegistry } from '../services'
 import { detectBinaries, findBinary, type BinaryLocator, type Binaries } from './binaries'
 import { createBuiltinHandlers } from './builtin'
 import { createCustomHandler, normaliseCustomSpec } from './custom'
 import { runProcess } from './exec'
 import { asObject, missingRequired } from './input'
 import { readJsonFile, writeJsonFile } from './json'
+import { McpManager, parseMcpToolId } from './mcp'
 
 export interface ToolRegistryOptions {
-  /** Folder for custom-tools.json (and later mcp.json). Omit to keep custom tools in memory. */
+  /** Folder for custom-tools.json and mcp.json. Omit to keep both in memory. */
   dir?: string
   /** Extra handlers; they replace built-ins with the same id (tests use this for fakes). */
   handlers?: ToolHandler[]
@@ -44,7 +45,7 @@ export function toAiToolSpecs(defs: ToolDefinition[], only?: ToolId[]): AiToolSp
 }
 
 /**
- * Built-in tools, the user's own command/web tools, and (next PR) MCP server
+ * Built-in tools, the user’s own command/web tools, and MCP server
  * tools. Binaries are looked up once on first use; `rescan()` looks again.
  */
 export class DefaultToolRegistry implements ToolRegistry {
@@ -54,12 +55,14 @@ export class DefaultToolRegistry implements ToolRegistry {
   private overrides = new Map<ToolId, ToolHandler>()
   private loading: Promise<void> | null = null
   private bins: Binaries | null = null
+  private readonly mcp: McpManager
   /** Problems loading saved files, shown on the Tools page later. */
   readonly loadErrors: string[] = []
 
   constructor(opts: ToolRegistryOptions | ToolHandler[] = {}) {
     this.opts = Array.isArray(opts) ? { handlers: opts } : opts
     for (const h of this.opts.handlers ?? []) this.overrides.set(h.definition.id, h)
+    this.mcp = new McpManager(this.opts.dir)
   }
 
   private get fetchImpl(): typeof fetch {
@@ -78,6 +81,7 @@ export class DefaultToolRegistry implements ToolRegistry {
   }
 
   private async load(): Promise<void> {
+    const mcpStarted = this.mcp.start()
     this.bins = await detectBinaries(this.locate)
     this.builtins = new Map(
       createBuiltinHandlers({
@@ -101,6 +105,7 @@ export class DefaultToolRegistry implements ToolRegistry {
         }
       }
     }
+    await mcpStarted
   }
 
   private customHandler(spec: CustomToolSpec): Promise<ToolHandler> {
@@ -118,6 +123,7 @@ export class DefaultToolRegistry implements ToolRegistry {
     const out = new Map<ToolId, ToolHandler>()
     for (const [id, h] of this.builtins) out.set(id, h)
     for (const [id, c] of this.custom) out.set(id, c.handler)
+    for (const h of this.mcp.tools()) out.set(h.definition.id, h)
     for (const [id, h] of this.overrides) out.set(id, h)
     return [...out.values()]
   }
@@ -129,7 +135,9 @@ export class DefaultToolRegistry implements ToolRegistry {
 
   async get(id: ToolId): Promise<ToolHandler | undefined> {
     await this.ready()
-    return this.overrides.get(id) ?? this.custom.get(id)?.handler ?? this.builtins.get(id)
+    const fixed = this.overrides.get(id) ?? this.custom.get(id)?.handler ?? this.builtins.get(id)
+    if (fixed || !parseMcpToolId(id)) return fixed
+    return this.mcp.tool(id)
   }
 
   async execute(id: ToolId, input: unknown, ctx: ToolContext): Promise<ToolResult> {
@@ -195,13 +203,27 @@ export class DefaultToolRegistry implements ToolRegistry {
   }
 
   async mcpServers(): Promise<{ config: McpServerConfig; status: McpServerStatus }[]> {
-    return []
+    await this.ready()
+    return this.mcp.list()
   }
-  async saveMcpServer(_config: McpServerConfig): Promise<McpServerStatus> {
-    throw new NotImplementedError('MCP servers')
+  async saveMcpServer(config: McpServerConfig): Promise<McpServerStatus> {
+    await this.ready()
+    return this.mcp.save(config)
   }
-  async deleteMcpServer(_id: string): Promise<void> {
-    throw new NotImplementedError('MCP servers')
+  async deleteMcpServer(id: string): Promise<void> {
+    await this.ready()
+    await this.mcp.delete(id)
   }
-  async dispose(): Promise<void> {}
+  /** Add every server from a pasted Claude Code `.mcp.json` (keeps headers and other extras). */
+  async importMcpJson(text: string): Promise<McpServerStatus[]> {
+    await this.ready()
+    return this.mcp.importJson(text)
+  }
+  async reconnectMcpServer(id: string): Promise<McpServerStatus> {
+    await this.ready()
+    return this.mcp.reconnect(id)
+  }
+  async dispose(): Promise<void> {
+    await this.mcp.dispose()
+  }
 }
