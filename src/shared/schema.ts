@@ -30,7 +30,8 @@ const base = {
   position: xy,
   size: z.object({ width: z.number(), height: z.number() }).optional(),
   color: z.string().optional(),
-  disabled: z.boolean().optional()
+  disabled: z.boolean().optional(),
+  continueOnError: z.boolean().optional()
 }
 
 export const triggerConfigSchema = z.discriminatedUnion('type', [
@@ -75,7 +76,11 @@ export const workflowNodeSchema = z.discriminatedUnion('kind', [
   z.object({ ...base, kind: z.literal('human'), config: humanConfigSchema }),
   z.object({ ...base, kind: z.literal('tool'), config: toolNodeConfigSchema }),
   z.object({ ...base, kind: z.literal('output'), config: outputConfigSchema }),
-  z.object({ ...base, kind: z.literal('note'), config: z.object({ text: z.string() }) })
+  z.object({
+    ...base,
+    kind: z.literal('note'),
+    config: z.object({ text: z.string(), style: z.enum(['sticky', 'section']).optional() })
+  })
 ])
 
 export const workflowEdgeSchema = z.object({
