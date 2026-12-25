@@ -19,7 +19,7 @@ import type {
   ProviderTestResult,
   ToolCallExecutor
 } from '@shared/types'
-import { parseJsonAnswer } from '../shared'
+import { inlineSkills, parseJsonAnswer, toolNames } from '../shared'
 
 /**
  * Anthropic API with the user's own key (kept by main in safeStorage).
@@ -117,18 +117,6 @@ export interface AnthropicDeps {
 
 const NO_KEY = 'No Anthropic API key saved. Add one in Settings.'
 
-/** Anthropic tool names must match ^[a-zA-Z0-9_-]{1,64}$; our ids can hold ':' (MCP tools). */
-export function toolNames(ids: string[]): Map<string, string> {
-  const byName = new Map<string, string>()
-  for (const id of ids) {
-    const base = id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60) || 'tool'
-    let name = base
-    for (let i = 2; byName.has(name); i++) name = `${base}_${i}`
-    byName.set(name, id)
-  }
-  return byName
-}
-
 export function estimateCost(
   model: string,
   inputTokens: number,
@@ -137,6 +125,25 @@ export function estimateCost(
   const p = PRICES[model]
   if (!p) return undefined
   return (inputTokens * p[0] + outputTokens * p[1]) / 1_000_000
+}
+
+/** describeApiError plus a code and, for rate limits, when to retry. */
+export function apiErrorEvent(
+  e: unknown,
+  now: Date = new Date()
+): Extract<AiEvent, { type: 'error' }> {
+  const message = describeApiError(e)
+  if (e instanceof Anthropic.AuthenticationError)
+    return { type: 'error', code: 'not_signed_in', message }
+  if (e instanceof Anthropic.RateLimitError) {
+    const after = Number(e.headers?.get?.('retry-after'))
+    const retryAt =
+      Number.isFinite(after) && after > 0
+        ? new Date(now.getTime() + after * 1000).toISOString()
+        : undefined
+    return { type: 'error', code: 'rate_limit', ...(retryAt ? { retryAt } : {}), message }
+  }
+  return { type: 'error', code: 'other', message }
 }
 
 export function describeApiError(e: unknown): string {
@@ -234,7 +241,7 @@ export class AnthropicProvider implements AiProvider {
     }))
     const wantsJson = req.outputFormat === 'json'
     const system = [
-      req.system?.trim(),
+      inlineSkills(req.system, req.skills)?.trim(),
       wantsJson && !req.jsonSchema ? 'Reply with valid JSON only: no prose and no code fences.' : ''
     ]
       .filter(Boolean)
@@ -282,8 +289,8 @@ export class AnthropicProvider implements AiProvider {
         }
         message = await stream.finalMessage()
       } catch (e) {
-        if (opts.signal.aborted) yield { type: 'error', message: 'Cancelled' }
-        else yield { type: 'error', message: describeApiError(e) }
+        if (opts.signal.aborted) yield { type: 'error', message: 'Cancelled', code: 'cancelled' }
+        else yield apiErrorEvent(e)
         return
       }
 
@@ -352,7 +359,7 @@ export class AnthropicProvider implements AiProvider {
           })
         }
         if (opts.signal.aborted) {
-          yield { type: 'error', message: 'Cancelled' }
+          yield { type: 'error', message: 'Cancelled', code: 'cancelled' }
           return
         }
         messages.push({ role: 'user', content: results })

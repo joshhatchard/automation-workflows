@@ -88,7 +88,19 @@ export interface McpServerConfig {
   args?: string[]
   env?: Record<string, string>
   url?: string
+  /** HTTP headers for 'http' servers (e.g. Authorization). ${VAR} is expanded from the environment. */
+  headers?: Record<string, string>
   enabled: boolean
+}
+
+/** What "Test" on the Tools page gets back after running a tool once with sample input. */
+export interface ToolTestResult {
+  result: ToolResult
+  /** Lines the tool logged while it ran. */
+  logs: string[]
+  durationMs: number
+  /** Scratch folder the test ran in, so files it made can be found. */
+  workDir: string
 }
 
 export interface McpServerStatus {

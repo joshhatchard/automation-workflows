@@ -150,6 +150,7 @@ describe('CodexStreamParser', () => {
   it('surfaces a failed turn', () => {
     expect(parse('codex-failed.jsonl').at(-1)).toEqual({
       type: 'error',
+      code: 'other',
       message: 'Codex: stream disconnected before completion'
     })
   })
@@ -235,5 +236,119 @@ describe('CodexProvider', () => {
       findBinary: fakeFind('/bin/codex')
     })
     expect((await bad.test()).ok).toBe(false)
+  })
+})
+
+describe('CodexProvider with the tool bridge', () => {
+  it('points Codex at the bridge with the token in an env var, and maps calls back', async () => {
+    let closed = false
+    const bridge = {
+      async open(tools: { id: string }[]) {
+        expect(tools.map((t) => t.id)).toEqual(['text_to_speech'])
+        return {
+          url: 'http://127.0.0.1:5555/mcp/abc',
+          token: 'tok',
+          names: new Map([['text_to_speech', 'text_to_speech']]),
+          close: () => void (closed = true)
+        }
+      },
+      dispose: async () => {}
+    }
+    const stream = [
+      JSON.stringify({
+        type: 'item.started',
+        item: {
+          id: 'i1',
+          type: 'mcp_tool_call',
+          server: 'flowboard',
+          tool: 'text_to_speech',
+          arguments: { text: 'hi' },
+          status: 'in_progress'
+        }
+      }),
+      JSON.stringify({
+        type: 'item.completed',
+        item: {
+          id: 'i1',
+          type: 'mcp_tool_call',
+          server: 'flowboard',
+          tool: 'text_to_speech',
+          status: 'completed',
+          result: { content: [{ type: 'text', text: 'voice.m4a' }] }
+        }
+      }),
+      JSON.stringify({
+        type: 'item.completed',
+        item: { id: 'i2', type: 'agent_message', text: 'Done.' }
+      })
+    ]
+    const spawner = fakeSpawner(() => ({ lines: stream }))
+    const p = new CodexProvider({
+      getSettings: settings,
+      spawner,
+      findBinary: fakeFind('/bin/codex'),
+      bridge
+    })
+    const events = await collect(
+      p.run(
+        {
+          prompt: 'x',
+          outputFormat: 'text',
+          cwd: '/w',
+          tools: [tool('file_read'), tool('text_to_speech')]
+        },
+        {
+          signal: new AbortController().signal,
+          executeTool: async () => ({ ok: true, content: '' })
+        }
+      )
+    )
+    const call = spawner.calls[0]!
+    const configs = call.args.filter((_, i) => call.args[i - 1] === '-c')
+    expect(configs).toEqual([
+      'mcp_servers.flowboard.url="http://127.0.0.1:5555/mcp/abc"',
+      'mcp_servers.flowboard.bearer_token_env_var="FLOWBOARD_TOOLS_TOKEN"',
+      'mcp_servers.flowboard.default_tools_approval_mode="approve"',
+      'mcp_servers.flowboard.startup_timeout_sec=20',
+      'mcp_servers.flowboard.tool_timeout_sec=1800'
+    ])
+    expect(call.opts.env?.FLOWBOARD_TOOLS_TOKEN).toBe('tok')
+    expect(call.args).not.toContain('tok')
+    expect(events).toContainEqual({
+      type: 'tool_call',
+      callId: 'i1',
+      toolId: 'text_to_speech',
+      input: { text: 'hi' }
+    })
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'tool_result', callId: 'i1', ok: true, summary: 'voice.m4a' })
+    )
+    expect(closed).toBe(true)
+  })
+})
+
+describe('Codex limits and skills', () => {
+  it('turns a plan limit into a usage_limit error with when to retry', () => {
+    const p = new CodexStreamParser({ outputFormat: 'text' })
+    p.push(
+      JSON.stringify({
+        type: 'error',
+        message: "You've hit your usage limit. Upgrade to Pro, or try again in 3 hours 10 minutes."
+      })
+    )
+    const [e] = p.finish({ code: 1, aborted: false, stderr: '' })
+    expect(e).toMatchObject({ type: 'error', code: 'usage_limit', retryAt: expect.any(String) })
+    const minutes = (new Date((e as { retryAt: string }).retryAt).getTime() - Date.now()) / 60_000
+    expect(Math.round(minutes)).toBe(190)
+  })
+
+  it('inlines skills into the prompt', () => {
+    expect(
+      codexPrompt({
+        prompt: 'Input',
+        outputFormat: 'text',
+        skills: [{ id: 's', name: 'Hooks', description: '', instructions: 'Write hooks.' }]
+      })
+    ).toContain('## Hooks\n\nWrite hooks.')
   })
 })

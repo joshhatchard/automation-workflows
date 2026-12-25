@@ -5,6 +5,7 @@ export interface DataPaths {
   workflows: string
   runs: string
   artifacts: string
+  versions: string
   work: string
   skills: string
   settings: string
@@ -16,6 +17,7 @@ export function dataPaths(root: string): DataPaths {
     workflows: join(root, 'workflows'),
     runs: join(root, 'runs'),
     artifacts: join(root, 'artifacts'),
+    versions: join(root, 'versions'),
     work: join(root, 'work'),
     skills: join(root, 'skills'),
     settings: join(root, 'settings')

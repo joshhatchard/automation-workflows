@@ -52,7 +52,19 @@ const api = {
   tools: { list: vi.fn(async () => tools) },
   runs: { retryNode: vi.fn(async () => {}) },
   artifacts: {
-    read: vi.fn(async () => ({ text: '# Hooks' })),
+    list: vi.fn(async () => [
+      {
+        id: 'a1',
+        workflowId: 'w',
+        runId: 'run1',
+        nodeId: 'n',
+        name: 'scripts.md',
+        kind: 'markdown',
+        mimeType: 'text/markdown',
+        createdAt: 'x'
+      }
+    ]),
+    read: vi.fn(async () => ({ text: '# Hooks\n\nFirst hook' })),
     open: vi.fn(),
     reveal: vi.fn()
   }
@@ -80,7 +92,7 @@ afterEach(() => cleanup())
 describe('Inspector', () => {
   it('asks for a selection, and handles several', () => {
     render(<Inspector />)
-    expect(screen.getByText('Select a step to see its setup.')).toBeTruthy()
+    expect(screen.getByText('Select a step')).toBeTruthy()
     act(() => useWorkflowStore.getState().select([wf.nodes[0]!.id, wf.nodes[1]!.id]))
     expect(screen.getByText(/2 steps selected/)).toBeTruthy()
   })
@@ -238,8 +250,11 @@ describe('Inspector', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: /Output/ }))
     expect(screen.getByText('SCRIPT BODY')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'scripts.md' }))
-    await waitFor(() => expect(screen.getByText('# Hooks')).toBeTruthy())
+    const file = screen.getByRole('button', { name: 'scripts.md' })
+    await waitFor(() => expect((file as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(file)
+    await waitFor(() => expect(screen.getByText('First hook')).toBeTruthy())
+    expect(api.artifacts.list).toHaveBeenCalledWith({ runId: 'run1', nodeId: id })
 
     fireEvent.click(screen.getByRole('tab', { name: 'Logs' }))
     expect(screen.getByText('Slow answer')).toBeTruthy()
@@ -276,6 +291,6 @@ describe('Inspector', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Output/ }))
     expect(screen.getByText('Half a scr')).toBeTruthy()
     act(() => useRunStore.setState({ runs: { r: { ...base, workflowId: 'other' } } }))
-    expect(screen.getByText(/Run the workflow to see/)).toBeTruthy()
+    expect(screen.getByText('No run yet')).toBeTruthy()
   })
 })

@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react'
-import { CircleAlert, TriangleAlert } from 'lucide-react'
+import { CircleAlert, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /** Small building blocks shared by every inspector tab. */
@@ -175,8 +175,26 @@ export function Notice({
   )
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <p className="px-3 py-6 text-center text-xs text-fg-3">{children}</p>
+/** Friendly placeholder for a panel or tab with nothing to show yet. */
+export function Empty({
+  children,
+  title,
+  icon: Icon,
+  action
+}: {
+  children?: ReactNode
+  title?: string
+  icon?: LucideIcon
+  action?: ReactNode
+}) {
+  return (
+    <div className="flex flex-col items-center gap-1.5 px-4 py-8 text-center">
+      {Icon && <Icon className="mb-1 size-5 text-fg-3" aria-hidden />}
+      {title && <p className="text-xs font-medium text-fg-2">{title}</p>}
+      {children && <p className="max-w-60 text-xs text-fg-3">{children}</p>}
+      {action && <div className="mt-1">{action}</div>}
+    </div>
+  )
 }
 
 /** Selectable monospace block for prompts and results. */

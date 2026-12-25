@@ -125,7 +125,8 @@ describe('RunControls', () => {
     const items = await screen.findAllByRole('menuitem')
     expect(items.map((i) => i.textContent)).toEqual([
       expect.stringContaining('Done'),
-      expect.stringContaining('Failed')
+      expect.stringContaining('Failed'),
+      expect.stringContaining('Compare runs')
     ])
     fireEvent.click(items[1]!)
     expect(useRunStore.getState().activeRunId).toBe('a')
@@ -204,7 +205,14 @@ describe('RunPanel and "Your turn"', () => {
     render(<RunPanel />)
 
     const panel = screen.getByRole('region', { name: 'Run' })
-    expect(within(panel).getByText(/1\/4 steps · 7s · \$0\.01/)).toBeTruthy()
+    // a finished run opens on its summary
+    expect(
+      within(panel)
+        .getByRole('tab', { name: /summary/i })
+        .getAttribute('aria-selected')
+    ).toBe('true')
+    fireEvent.click(within(panel).getByRole('tab', { name: /steps/i }))
+    expect(within(panel).getByText(/1\/4 steps · 7\.0s · \$0\.012/)).toBeTruthy()
     expect(within(panel).getByText('Claude Code not found')).toBeTruthy()
     fireEvent.click(within(panel).getByRole('button', { name: /run find ideas again/i }))
     await waitFor(() => expect(retry).toHaveBeenCalledWith('run-1', agent))

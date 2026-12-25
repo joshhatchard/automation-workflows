@@ -2,8 +2,8 @@ import { parseWorkflow } from '@shared/schema'
 import { createWorkflow, reId } from '@shared/factory'
 import { nowIso } from '@shared/ids'
 import { TEMPLATES, getTemplate } from '@shared/templates'
-import type { AppApi } from '@shared/types'
-import type { Services } from './services'
+import type { AppApi, TemplateInfo, Workflow, WorkflowTemplate } from '@shared/types'
+import type { RecordVersionOptions, Services } from './services'
 
 /** Everything in AppApi except the event subscription, which preload handles. */
 export type ApiHandlers = {
@@ -20,24 +20,65 @@ export interface ShellHooks {
   setBadge?(count: number): void
 }
 
+/** Gallery facts about a template, worked out from one build. */
+export function templateInfo(t: WorkflowTemplate): TemplateInfo {
+  const wf = t.build()
+  const tools = new Set<string>()
+  for (const n of wf.nodes) {
+    if (n.kind === 'agent') n.config.tools.forEach((x) => tools.add(x))
+    if (n.kind === 'tool') tools.add(n.config.toolId)
+  }
+  return {
+    id: t.id,
+    name: t.name,
+    description: t.description,
+    icon: t.icon,
+    category: t.category,
+    stepCount: wf.nodes.filter((n) => n.kind !== 'note').length,
+    tools: [...tools].sort(),
+    hasHumanStep: wf.nodes.some((n) => n.kind === 'human')
+  }
+}
+
 export function createApiHandlers(s: Services, shell: ShellHooks): ApiHandlers {
+  /** History is a convenience: a failed snapshot never fails the save or run. */
+  const snapshot = async (wf: Workflow, opts: RecordVersionOptions): Promise<void> => {
+    try {
+      await s.versions.record(wf, opts)
+    } catch (e) {
+      console.warn('[history] could not save a version', e)
+    }
+  }
+  const saveNew = async (wf: Workflow): Promise<Workflow> => {
+    const saved = await s.workflows.save(wf)
+    await snapshot(saved, { reason: 'created' })
+    return saved
+  }
+
   return {
     workflows: {
       list: () => s.workflows.list(),
       get: (id) => s.workflows.get(id),
-      save: (wf) => s.workflows.save(wf),
+      save: async (wf) => {
+        const saved = await s.workflows.save(wf)
+        await snapshot(saved, { reason: saved.lastEditedBy === 'ai' ? 'ai' : 'edit' })
+        return saved
+      },
       create: async ({ name, templateId }) => {
         const tpl = templateId ? getTemplate(templateId) : undefined
         const wf = tpl ? tpl.build() : createWorkflow()
         if (name) wf.name = name
-        return s.workflows.save(wf)
+        return saveNew(wf)
       },
       duplicate: async (id) => {
         const wf = await s.workflows.get(id)
         if (!wf) throw new Error('Workflow not found')
-        return s.workflows.save({ ...reId(wf), name: `${wf.name} copy` })
+        return saveNew({ ...reId(wf), name: `${wf.name} copy` })
       },
-      delete: (id) => s.workflows.delete(id),
+      delete: async (id) => {
+        await s.workflows.delete(id)
+        await s.versions.deleteForWorkflow(id)
+      },
       exportJson: async (id) => {
         const wf = await s.workflows.get(id)
         if (!wf) throw new Error('Workflow not found')
@@ -48,16 +89,17 @@ export function createApiHandlers(s: Services, shell: ShellHooks): ApiHandlers {
         if (!parsed.ok) throw new Error(`That file isn't a valid workflow: ${parsed.error}`)
         const existing = await s.workflows.get(parsed.workflow.id).catch(() => null)
         const wf = existing ? reId(parsed.workflow) : { ...parsed.workflow, updatedAt: nowIso() }
-        return s.workflows.save(wf)
+        return saveNew(wf)
       },
-      templates: async () =>
-        TEMPLATES.map(({ id, name, description, icon }) => ({ id, name, description, icon }))
+      templates: async () => TEMPLATES.map(templateInfo)
     },
     runs: {
       start: async (workflowId, opts) => {
         const wf = await s.workflows.get(workflowId)
         if (!wf) throw new Error('Workflow not found')
-        return s.engine.start(wf, opts)
+        const runId = await s.engine.start(wf, opts)
+        await snapshot(wf, { reason: 'run', runId })
+        return runId
       },
       cancel: (runId) => s.engine.cancel(runId),
       submitHumanInput: (runId, nodeId, values) => s.engine.submitHumanInput(runId, nodeId, values),
@@ -98,7 +140,10 @@ export function createApiHandlers(s: Services, shell: ShellHooks): ApiHandlers {
     tools: {
       list: () => s.tools.list(),
       saveCustom: (spec) => s.tools.saveCustom(spec),
+      getCustom: (id) => s.tools.getCustom(id),
       deleteCustom: (id) => s.tools.deleteCustom(id),
+      test: (id, input) => s.tools.test(id, input),
+      rescan: () => s.tools.rescan(),
       mcpServers: () => s.tools.mcpServers(),
       saveMcpServer: (c) => s.tools.saveMcpServer(c),
       deleteMcpServer: (id) => s.tools.deleteMcpServer(id)
@@ -133,6 +178,35 @@ export function createApiHandlers(s: Services, shell: ShellHooks): ApiHandlers {
       },
       models: async (id) =>
         s.providers.models ? s.providers.models(id) : [{ id: '', label: 'Default' }]
+    },
+    versions: {
+      list: (workflowId) => s.versions.list(workflowId),
+      get: (workflowId, versionId) => s.versions.get(workflowId, versionId),
+      save: async (workflowId, label) => {
+        const wf = await s.workflows.get(workflowId)
+        if (!wf) throw new Error('Workflow not found')
+        const v = await s.versions.record(wf, {
+          reason: 'manual',
+          label: label?.trim() || undefined,
+          force: true
+        })
+        if (!v) throw new Error('Could not save a version')
+        return v
+      },
+      restore: async (workflowId, versionId) => {
+        const v = await s.versions.get(workflowId, versionId)
+        if (!v) throw new Error('That version is no longer kept')
+        const current = await s.workflows.get(workflowId)
+        const saved = await s.workflows.save({
+          ...v.workflow,
+          id: workflowId,
+          createdAt: current?.createdAt ?? v.workflow.createdAt,
+          viewport: current?.viewport ?? v.workflow.viewport,
+          lastEditedBy: 'user'
+        })
+        await snapshot(saved, { reason: 'restore', restoredFrom: versionId, force: true })
+        return saved
+      }
     },
     app: {
       version: async () => shell.version(),

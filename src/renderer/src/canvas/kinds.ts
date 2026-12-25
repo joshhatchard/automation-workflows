@@ -4,6 +4,11 @@ import type { NodeKind } from '@shared/types'
 export const NODE_WIDTH = 260
 export const NODE_HEIGHT = 96
 export const NOTE_SIZE = { width: 220, height: 140 }
+export const SECTION_SIZE = { width: 640, height: 360 }
+/** Space between a section's edge and the steps inside it. */
+export const SECTION_PAD = 40
+/** Extra room at the top of a section for its label. */
+export const SECTION_HEADER = 28
 
 export interface CanvasKindMeta {
   /** Tile colour behind the icon. */
