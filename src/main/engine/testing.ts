@@ -26,6 +26,7 @@ import type {
   ToolHandler,
   ToolId,
   ToolResult,
+  ToolTestResult,
   WorkflowId
 } from '@shared/types'
 import { DefaultProviderRegistry } from '../ai/registry'
@@ -126,7 +127,16 @@ export class FakeToolRegistry implements ToolRegistry {
   async saveCustom(_spec: CustomToolSpec): Promise<ToolDefinition> {
     throw new Error('not in fake')
   }
+  async getCustom(): Promise<CustomToolSpec | null> {
+    return null
+  }
   async deleteCustom(): Promise<void> {}
+  async test(): Promise<ToolTestResult> {
+    throw new Error('not in fake')
+  }
+  async rescan(): Promise<ToolDefinition[]> {
+    return this.list()
+  }
   async mcpServers(): Promise<{ config: McpServerConfig; status: McpServerStatus }[]> {
     return []
   }

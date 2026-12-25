@@ -136,4 +136,21 @@ describe('Canvas', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     expect(wf().nodes.map((n) => n.position)).toEqual(reels.nodes.map((n) => n.position))
   })
+
+  it('Shift+S puts the selection in a section you can rename', () => {
+    mount()
+    const ids = [reels.nodes[1]!.id, reels.nodes[2]!.id]
+    act(() => useWorkflowStore.getState().select(ids))
+    fireEvent.keyDown(window, { key: 'S', code: 'KeyS', shiftKey: true })
+    const section = wf().nodes[0]!
+    expect(section.kind === 'note' && section.config.style).toBe('section')
+    const label = screen.getByTestId(`section-${section.key}`)
+    fireEvent.doubleClick(label)
+    const input = screen.getByRole('textbox', { name: 'Section name' })
+    fireEvent.change(input, { target: { value: 'Research' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    const renamed = wf().nodes[0]!
+    expect(renamed.kind === 'note' && renamed.config.text).toBe('Research')
+    expect(renamed.label).toBe('Research')
+  })
 })

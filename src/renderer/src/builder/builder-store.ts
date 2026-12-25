@@ -1,13 +1,18 @@
 import { create } from 'zustand'
-import type { ProviderId, ProviderStatus, Workflow, WorkflowId } from '@shared/types'
+import type { NodeId, ProviderId, ProviderStatus, Workflow, WorkflowId } from '@shared/types'
 import { api } from '@/lib/api'
 import { useWorkflowStore } from '@/store/workflow-store'
 import { changedSince, diffWorkflows, type WorkflowDiff } from './diff'
+import { useRunStore } from '@/store/run-store'
+import { useUiStore } from '@/store/ui-store'
+import { EXPLAIN_PROMPT, fixPrompt, focusPrompt } from './focus'
 
 export interface ChatMessage {
   id: string
   role: 'user' | 'ai' | 'system'
   text: string
+  /** For user messages about one step: that step's name. */
+  about?: string
 }
 
 /** An AI change waiting for Apply or Discard. */
@@ -32,13 +37,28 @@ interface BuilderState {
   proposal: Proposal | null
   /** The chat belongs to this workflow; switching workflows clears it. */
   workflowId: WorkflowId | null
+  /** The user closed the "this step" chip for this step; chat is about the whole workflow again. */
+  dismissedFocusId: NodeId | null
   loadProviders(): Promise<void>
   setProvider(id: ProviderId): void
   setModel(model: string): void
-  send(text: string): Promise<void>
+  /** Send a message. With `focusNodeId`, the request is about that one step. */
+  send(text: string, focusNodeId?: NodeId | null, opts?: SendOptions): Promise<void>
+  /** Ask for a plain-words walk through the open workflow. Changes nothing. */
+  explain(): Promise<void>
+  /** Open the chat and ask for a fix for a failed step in the shown run. */
+  fixStep(nodeId: NodeId): Promise<void>
+  dismissFocus(id: NodeId | null): void
   apply(): void
   discard(): void
   reset(workflowId: WorkflowId | null): void
+}
+
+interface SendOptions {
+  /** The full request for the AI when it differs from what the chat shows. */
+  prompt?: string
+  /** explain: never a proposal. fix: no "nothing changed" remark (the answer says what to do). */
+  kind?: 'build' | 'explain' | 'fix'
 }
 
 let seq = 0
@@ -56,6 +76,7 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
   busy: false,
   proposal: null,
   workflowId: null,
+  dismissedFocusId: null,
 
   async loadProviders() {
     const [providers, settings] = await Promise.all([
@@ -77,12 +98,21 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
     set({ model })
   },
 
-  async send(raw) {
+  dismissFocus(id) {
+    set({ dismissedFocusId: id })
+  },
+
+  async send(raw, focusNodeId, opts = {}) {
+    const kind = opts.kind ?? 'build'
     const text = raw.trim()
     if (!text || get().busy) return
     const wfStore = useWorkflowStore.getState()
+    const focus = focusNodeId
+      ? wfStore.workflow?.nodes.find((n) => n.id === focusNodeId)
+      : undefined
+    const userMsg = { ...msg('user', text), ...(focus ? { about: focus.label } : {}) }
 
-    set((s) => ({ messages: [...s.messages, msg('user', text)], busy: true }))
+    set((s) => ({ messages: [...s.messages, userMsg], busy: true }))
     try {
       // "New workflow from a prompt": start from a blank one.
       if (!wfStore.workflow) await wfStore.create()
@@ -91,12 +121,16 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
       if (!base) throw new Error('Couldn’t open a workflow to build in.')
       if (get().workflowId !== base.id) set({ workflowId: base.id })
 
-      // A follow-up while a change is waiting refines that change.
+      // A follow-up while a change is waiting refines that change (explain and fix stand alone).
+      const asked = opts.prompt ?? (focus ? focusPrompt(focus, text) : text)
       const pending = get().proposal
       const prompt =
-        pending && pending.workflowId === base.id && !changedSince(pending.base, base)
-          ? `${pending.prompt}\n\nThen also: ${text}`
-          : text
+        kind === 'build' &&
+        pending &&
+        pending.workflowId === base.id &&
+        !changedSince(pending.base, base)
+          ? `${pending.prompt}\n\nThen also: ${asked}`
+          : asked
 
       const { provider, model } = get()
       const res = await api.ai.buildWorkflow({
@@ -107,10 +141,12 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
       })
       const diff = diffWorkflows(base, res.workflow)
       const reply = res.notes.trim() || 'Here’s a change.'
-      if (diff.empty) {
+      if (kind === 'explain' || diff.empty) {
+        const note = kind === 'build' ? '\n\nThat doesn’t change anything, though.' : ''
+        // an explanation leaves any waiting change where it was
         set((s) => ({
-          proposal: null,
-          messages: [...s.messages, msg('ai', `${reply}\n\nThat doesn’t change anything, though.`)]
+          proposal: kind === 'explain' ? s.proposal : null,
+          messages: [...s.messages, msg('ai', `${reply}${note}`)]
         }))
         return
       }
@@ -123,6 +159,24 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
     } finally {
       set({ busy: false })
     }
+  },
+
+  async explain() {
+    await get().send('Explain this workflow', null, { kind: 'explain', prompt: EXPLAIN_PROMPT })
+  },
+
+  async fixStep(nodeId) {
+    const wf = useWorkflowStore.getState().workflow
+    const node = wf?.nodes.find((n) => n.id === nodeId)
+    const runs = useRunStore.getState()
+    const run = runs.activeRunId ? runs.runs[runs.activeRunId] : undefined
+    const state = run?.workflowId === wf?.id ? run?.nodes[nodeId] : undefined
+    if (!node || !state) return
+    useUiStore.getState().setRightPanel('builder')
+    await get().send(`Fix “${node.label}”`, nodeId, {
+      kind: 'fix',
+      prompt: fixPrompt(node, state.error ?? run?.error ?? '', state.logs)
+    })
   },
 
   apply() {
@@ -168,7 +222,7 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
   },
 
   reset(workflowId) {
-    set({ messages: [], proposal: null, workflowId })
+    set({ messages: [], proposal: null, workflowId, dismissedFocusId: null })
   }
 }))
 
@@ -176,6 +230,23 @@ function errorText(e: unknown): string {
   const raw = e instanceof Error ? e.message : String(e)
   // Electron wraps main-process errors: "Error invoking remote method 'ai:buildWorkflow': Error: ..."
   return raw.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '')
+}
+
+/** Failed steps in the run shown for the open workflow (for "Fix with AI"). */
+export function useFailedSteps(): { id: NodeId; label: string; error?: string }[] {
+  const wf = useWorkflowStore((s) => s.workflow)
+  const run = useRunStore((s) => (s.activeRunId ? s.runs[s.activeRunId] : undefined))
+  if (!wf || !run || run.workflowId !== wf.id) return []
+  return Object.values(run.nodes)
+    .filter((n) => n.status === 'failed')
+    .map((n) => ({ id: n.nodeId, error: n.error, node: wf.nodes.find((w) => w.id === n.nodeId) }))
+    .filter((n) => !!n.node)
+    .map((n) => ({ id: n.id, label: n.node!.label, error: n.error }))
+}
+
+/** Open the chat and ask for a fix (for the inspector, run panel or canvas to call). */
+export function fixWithAi(nodeId: NodeId): Promise<void> {
+  return useBuilderStore.getState().fixStep(nodeId)
 }
 
 /**

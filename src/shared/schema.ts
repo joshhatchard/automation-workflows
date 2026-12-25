@@ -40,10 +40,16 @@ export const triggerConfigSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('webhook'), path: z.string(), secret: z.string().optional() })
 ])
 
+const modelRef = z.object({
+  provider: providerId,
+  model: z.string().optional(),
+  inherit: z.boolean().optional()
+})
+
 export const agentConfigSchema = z.object({
   instructions: z.string(),
   inputTemplate: z.string().optional(),
-  model: z.object({ provider: providerId, model: z.string().optional() }),
+  model: modelRef,
   skills: z.array(z.string()),
   tools: z.array(z.string()),
   outputFormat: z.enum(['text', 'markdown', 'json']),
@@ -101,6 +107,7 @@ export const workflowSchema = z.object({
   edges: z.array(workflowEdgeSchema),
   viewport: z.object({ x: z.number(), y: z.number(), zoom: z.number() }).optional(),
   tags: z.array(z.string()).optional(),
+  defaultModel: modelRef.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   lastEditedBy: z.enum(['user', 'ai']).optional()

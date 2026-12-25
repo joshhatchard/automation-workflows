@@ -7,6 +7,8 @@ import type {
   ProviderTestResult
 } from '@shared/types'
 import type { KeyValueStore, ProviderRegistry } from '../services'
+import { LocalToolBridge, type ToolBridge } from './bridge/tool-bridge'
+import { ApiKeyFallback } from './fallback'
 import { AnthropicProvider } from './providers/anthropic'
 import { ClaudeCodeProvider } from './providers/claude-code'
 import { CodexProvider } from './providers/codex'
@@ -26,6 +28,8 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
  */
 export class DefaultProviderRegistry implements ProviderRegistry {
   private readonly providers: Map<ProviderId, AiProvider>
+  /** Lets Claude Code and Codex call the app's own tools; started on first use. */
+  readonly bridge: ToolBridge = new LocalToolBridge()
 
   constructor(
     readonly settings: KeyValueStore<AiSettings>,
@@ -36,10 +40,16 @@ export class DefaultProviderRegistry implements ProviderRegistry {
     providers?: AiProvider[]
   ) {
     const getSettings = (): Promise<AiSettings> => this.settings.get()
+    const bridge = this.bridge
+    const anthropic = new AnthropicProvider({ getKey: () => this.getAnthropicKey() })
+    const fallbackDeps = {
+      getSettings,
+      hasKey: async () => !!(await this.getAnthropicKey())
+    }
     const list = providers ?? [
-      new ClaudeCodeProvider({ getSettings }),
-      new CodexProvider({ getSettings }),
-      new AnthropicProvider({ getKey: () => this.getAnthropicKey() }),
+      new ApiKeyFallback(new ClaudeCodeProvider({ getSettings, bridge }), anthropic, fallbackDeps),
+      new ApiKeyFallback(new CodexProvider({ getSettings, bridge }), anthropic, fallbackDeps),
+      anthropic,
       new MockProvider(60)
     ]
     this.providers = new Map(list.map((p) => [p.id, p]))
@@ -76,6 +86,11 @@ export class DefaultProviderRegistry implements ProviderRegistry {
   async models(id: ProviderId): Promise<ModelOption[]> {
     const p = this.get(id)
     return p.models ? p.models() : [{ id: '', label: 'Default' }]
+  }
+
+  /** Stops the local tool bridge (call on quit; it never keeps the app alive on its own). */
+  async dispose(): Promise<void> {
+    await this.bridge.dispose()
   }
 
   async setAnthropicKey(key: string | null): Promise<void> {
