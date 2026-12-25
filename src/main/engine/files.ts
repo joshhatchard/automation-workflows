@@ -37,7 +37,8 @@ export function artifactKindFor(name: string, format?: AiOutputFormat | 'text'):
 
 export type DirSnapshot = Map<string, string>
 
-const SKIP_DIRS = new Set(['node_modules', '.git', '.venv', '__pycache__'])
+// _tools: files tools already saved as artifacts (see TOOL_FILES_DIR in src/main/tools).
+const SKIP_DIRS = new Set(['node_modules', '.git', '.venv', '__pycache__', '_tools'])
 const MAX_FILES = 200
 
 /** Relative path -> "size:mtime" for every file under dir (missing dir = empty). */
