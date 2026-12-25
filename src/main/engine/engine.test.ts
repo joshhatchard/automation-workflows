@@ -606,13 +606,65 @@ describe('DagRunEngine', () => {
     expect(last).toMatch(/^Took \d+(\.\d)?m?s · \$0\.010 · 1 in \/ 2 out tokens$/)
   })
 
+  it('carries on past an optional step that fails', async () => {
+    await setup({
+      tools: [
+        fakeTool('frames', () => ({ ok: true, text: '' }), {
+          name: 'Frames',
+          available: false,
+          reason: 'ffmpeg not found'
+        })
+      ]
+    })
+    const wf = createWorkflow('Optional')
+    const start = wf.nodes[0]!
+    const frames = createNode('tool', {
+      label: 'Frames',
+      takenKeys: [start.key],
+      config: { toolId: 'frames', params: {} }
+    })
+    frames.continueOnError = true
+    const hooks = agent(
+      'Hooks',
+      { model: { provider: 'mock' }, inputTemplate: 'Frames: [{{steps.frames.text}}]' },
+      ['frames']
+    )
+    const out = createNode('output', { label: 'Out', takenKeys: ['frames', 'hooks'] })
+    frames.position = { x: 100, y: 0 }
+    hooks.position = { x: 200, y: 0 }
+    out.position = { x: 300, y: 0 }
+    wf.nodes.push(frames, hooks, out)
+    wf.edges.push(
+      createEdge(start.id, frames.id),
+      createEdge(frames.id, hooks.id),
+      createEdge(frames.id, out.id),
+      createEdge(hooks.id, out.id)
+    )
+
+    const run = await settle(await engine.start(wf))
+    expect(run.status).toBe('succeeded')
+    expect(run.error).toBeUndefined()
+    const f = run.nodes[frames.id]!
+    expect(f.status).toBe('failed')
+    expect(f.error).toBe("Frames isn't available: ffmpeg not found")
+    expect(f.output).toEqual({ text: '', artifacts: [] })
+    expect(f.logs.at(-1)).toMatchObject({ level: 'warn' })
+    expect(f.logs.at(-1)!.message).toContain('optional')
+    const h = run.nodes[hooks.id]!
+    expect(h.status).toBe('succeeded')
+    expect(h.resolvedInput!.prompt).toBe('Frames: []')
+    expect(h.logs.some((l) => l.message.includes('were empty'))).toBe(false)
+    // {{input}} leaves the failed optional step out.
+    expect(run.nodes[out.id]!.resolvedInput!.prompt).toMatch(/^## Hooks\n\n/)
+  })
+
   it('runs the reels template end to end as a dry run', async () => {
     await setup({
       tools: [
-        fakeTool('video_frames', (input) => ({
-          ok: true,
-          text: `Frames from ${JSON.stringify((input as { urls: unknown }).urls)}`
-        })),
+        fakeTool('video_frames', () => ({ ok: true, text: '' }), {
+          available: false,
+          reason: 'ffmpeg not found'
+        }),
         fakeTool('text_to_speech', () => ({ ok: true, text: 'voiceover.aiff' })),
         fakeTool('web_search', () => ({ ok: true, text: 'results' })),
         fakeTool('web_fetch', () => ({ ok: true, text: 'page' }))
@@ -633,9 +685,9 @@ describe('DagRunEngine', () => {
 
     run = await settle(runId)
     expect(run.status).toBe('waiting')
-    expect(run.nodes[key('extract_key_frames')]!.output!.text).toBe(
-      'Frames from ["example — example"]'
-    )
+    // Frame extraction is optional in the template: without ffmpeg it fails and the run carries on.
+    expect(run.nodes[key('extract_key_frames')]!.status).toBe('failed')
+    expect(run.nodes[key('break_down_the_hooks')]!.status).toBe('succeeded')
     const choose = run.nodes[key('choose_hooks_to_film')]!
     expect(choose.status).toBe('waiting_input')
     await engine.submitHumanInput(runId, choose.nodeId, { hooks: 'Hook one\nHook two' })
