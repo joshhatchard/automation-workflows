@@ -87,7 +87,7 @@ test('runs the reels template as a dry run, answers both "Your turn" steps and f
     await expect
       .poll(
         async () => {
-          await win.getByRole('button', { name: 'Library' }).click()
+          await win.getByRole('button', { name: 'Library', exact: true }).click()
           return win.getByText('content-pack.md').count()
         },
         { timeout: 30_000 }
