@@ -13,7 +13,8 @@ import type {
   McpServerConfig,
   McpServerStatus,
   Skill,
-  ToolDefinition
+  ToolDefinition,
+  ToolTestResult
 } from './tools'
 import type { Workflow, WorkflowSummary } from './workflow'
 
@@ -64,7 +65,13 @@ export interface AppApi {
   tools: {
     list(): Promise<ToolDefinition[]>
     saveCustom(spec: CustomToolSpec): Promise<ToolDefinition>
+    /** The saved spec of a custom tool, so it can be edited. */
+    getCustom(id: ToolId): Promise<CustomToolSpec | null>
     deleteCustom(id: ToolId): Promise<void>
+    /** Run a tool once with sample input in a scratch folder (Tools page "Test"). */
+    test(id: ToolId, input: Record<string, unknown>): Promise<ToolTestResult>
+    /** Look for ffmpeg, yt-dlp and voices again, e.g. after installing one. */
+    rescan(): Promise<ToolDefinition[]>
     mcpServers(): Promise<{ config: McpServerConfig; status: McpServerStatus }[]>
     saveMcpServer(config: McpServerConfig): Promise<McpServerStatus>
     deleteMcpServer(id: McpServerId): Promise<void>
@@ -116,7 +123,17 @@ export const API_CHANNELS = {
   ],
   runs: ['start', 'cancel', 'submitHumanInput', 'retryNode', 'get', 'list', 'delete'],
   artifacts: ['list', 'read', 'open', 'reveal', 'pin', 'delete'],
-  tools: ['list', 'saveCustom', 'deleteCustom', 'mcpServers', 'saveMcpServer', 'deleteMcpServer'],
+  tools: [
+    'list',
+    'saveCustom',
+    'getCustom',
+    'deleteCustom',
+    'test',
+    'rescan',
+    'mcpServers',
+    'saveMcpServer',
+    'deleteMcpServer'
+  ],
   skills: ['list', 'save', 'delete', 'importClaudeSkills'],
   ai: [
     'providers',

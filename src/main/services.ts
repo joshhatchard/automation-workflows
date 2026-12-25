@@ -31,6 +31,7 @@ import type {
   ToolHandler,
   ToolId,
   ToolResult,
+  ToolTestResult,
   Workflow,
   WorkflowId,
   WorkflowSummary
@@ -105,7 +106,12 @@ export interface ToolRegistry {
   get(id: ToolId): Promise<ToolHandler | undefined>
   execute(id: ToolId, input: unknown, ctx: ToolContext): Promise<ToolResult>
   saveCustom(spec: CustomToolSpec): Promise<ToolDefinition>
+  getCustom(id: ToolId): Promise<CustomToolSpec | null>
   deleteCustom(id: ToolId): Promise<void>
+  /** Run a tool once outside any workflow, in a scratch folder. */
+  test(id: ToolId, input: Record<string, unknown>): Promise<ToolTestResult>
+  /** Detect optional binaries again and return the updated list. */
+  rescan(): Promise<ToolDefinition[]>
   mcpServers(): Promise<{ config: McpServerConfig; status: McpServerStatus }[]>
   saveMcpServer(config: McpServerConfig): Promise<McpServerStatus>
   deleteMcpServer(id: string): Promise<void>

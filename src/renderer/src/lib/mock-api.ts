@@ -84,7 +84,10 @@ export function createMockApi(
     tools: {
       list: async () => [],
       saveCustom: nope,
+      getCustom: async () => null,
       deleteCustom: async () => {},
+      test: nope,
+      rescan: async () => [],
       mcpServers: async () => [],
       saveMcpServer: nope,
       deleteMcpServer: async () => {}
