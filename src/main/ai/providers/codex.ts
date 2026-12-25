@@ -8,11 +8,13 @@ import type {
   AiSettings,
   ModelOption,
   ProviderStatus,
-  ProviderTestResult
+  ProviderTestResult,
+  ToolCallExecutor
 } from '@shared/types'
+import { BRIDGE_SERVER_NAME, type BridgeSession, type ToolBridge } from '../bridge/tool-bridge'
 import { childEnv, findBinary } from '../cli/find-binary'
 import { runToEnd, spawnProcess, stderrTail, type Spawner } from '../cli/process'
-import { composePrompt, parseJsonAnswer, summarize } from '../shared'
+import { composePrompt, parseJsonAnswer, partitionTools, summarize } from '../shared'
 
 /**
  * Runs the user's own installed Codex CLI non-interactively:
@@ -28,6 +30,8 @@ import { composePrompt, parseJsonAnswer, summarize } from '../shared'
 
 export interface CodexDeps {
   getSettings: () => Promise<AiSettings>
+  /** Serves the app's own tools to the CLI over MCP (tools it has no built-in for). */
+  bridge?: ToolBridge
   spawner?: Spawner
   findBinary?: typeof findBinary
 }
@@ -37,9 +41,20 @@ const NOT_INSTALLED =
 const NOT_SIGNED_IN =
   'Codex is installed but not signed in. Open Terminal, run `codex login`, then try again.'
 
+/** Our tools Codex covers itself: live web search, and files through its sandboxed shell. */
+export const CODEX_TOOL_MAP: Record<string, string[]> = {
+  web_search: ['web_search'],
+  web_fetch: ['web_search'],
+  file_read: ['shell'],
+  file_write: ['shell']
+}
+
+/** Env var that carries the bridge token, so it never appears on the command line. */
+export const BRIDGE_TOKEN_ENV = 'FLOWBOARD_TOOLS_TOKEN'
+
 export function buildCodexArgs(
   req: AiRequest,
-  opts: { cwd: string; schemaFile?: string }
+  opts: { cwd: string; schemaFile?: string; bridgeUrl?: string }
 ): string[] {
   const args = [
     'exec',
@@ -55,6 +70,23 @@ export function buildCodexArgs(
   const ids = new Set((req.tools ?? []).map((t) => t.id))
   if (ids.has('web_search') || ids.has('web_fetch')) args.push('-c', 'web_search="live"')
   if (opts.schemaFile) args.push('--output-schema', opts.schemaFile)
+  if (opts.bridgeUrl) {
+    const key = `mcp_servers.${BRIDGE_SERVER_NAME}`
+    args.push(
+      '-c',
+      `${key}.url=${JSON.stringify(opts.bridgeUrl)}`,
+      '-c',
+      `${key}.bearer_token_env_var="${BRIDGE_TOKEN_ENV}"`,
+      // Nobody is there to approve a call mid-run; the step's allow-list already decided.
+      '-c',
+      `${key}.default_tools_approval_mode="approve"`,
+      '-c',
+      `${key}.startup_timeout_sec=20`,
+      // Video and voice tools can take minutes.
+      '-c',
+      `${key}.tool_timeout_sec=1800`
+    )
+  }
   args.push('-')
   return args
 }
@@ -135,7 +167,11 @@ export class CodexStreamParser {
   private usage: { inputTokens?: number; outputTokens?: number } | null = null
   private readonly announced = new Set<string>()
 
-  constructor(private readonly req: Pick<AiRequest, 'outputFormat' | 'jsonSchema'>) {}
+  constructor(
+    private readonly req: Pick<AiRequest, 'outputFormat' | 'jsonSchema'>,
+    /** MCP tool name -> Flowboard tool id, for calls that went through the bridge. */
+    private readonly bridgeNames?: Map<string, string>
+  ) {}
 
   push(line: string): AiEvent[] {
     const trimmed = line.trim()
@@ -205,7 +241,11 @@ export class CodexStreamParser {
         return out
       }
       case 'mcp_tool_call': {
-        const out = this.call(item, `mcp:${item.server}:${item.tool}`, item.arguments ?? {})
+        const toolId =
+          item.server === BRIDGE_SERVER_NAME
+            ? (this.bridgeNames?.get(String(item.tool)) ?? String(item.tool))
+            : `mcp:${item.server}:${item.tool}`
+        const out = this.call(item, toolId, item.arguments ?? {})
         if (completed)
           out.push({
             type: 'tool_result',
@@ -365,7 +405,10 @@ export class CodexProvider implements AiProvider {
     }
   }
 
-  async *run(req: AiRequest, opts: { signal: AbortSignal }): AsyncIterable<AiEvent> {
+  async *run(
+    req: AiRequest,
+    opts: { signal: AbortSignal; executeTool?: ToolCallExecutor }
+  ): AsyncIterable<AiEvent> {
     const bin = await this.binary()
     if (!bin) {
       yield { type: 'error', message: NOT_INSTALLED }
@@ -374,20 +417,25 @@ export class CodexProvider implements AiProvider {
     // Scratch folder for the schema file (kept out of the work dir so it isn't
     // picked up as an output) and for runs that came without a work dir.
     const scratch = await mkdtemp(join(tmpdir(), 'flowboard-codex-'))
+    let session: BridgeSession | null = null
     try {
       let schemaFile: string | undefined
       if (req.outputFormat === 'json' && req.jsonSchema) {
         schemaFile = join(scratch, 'output-schema.json')
         await writeFile(schemaFile, JSON.stringify(toStrictSchema(req.jsonSchema)))
       }
+      const { unsupported } = partitionTools(req.tools, CODEX_TOOL_MAP)
+      if (unsupported.length && this.deps.bridge && opts.executeTool)
+        session = await this.deps.bridge.open(unsupported, opts.executeTool)
       const cwd = req.cwd ?? scratch
-      const child = this.spawner(bin, buildCodexArgs(req, { cwd, schemaFile }), {
-        cwd,
-        env: childEnv(bin),
-        stdin: codexPrompt(req),
-        signal: opts.signal
-      })
-      const parser = new CodexStreamParser(req)
+      const env = childEnv(bin)
+      if (session) env[BRIDGE_TOKEN_ENV] = session.token
+      const child = this.spawner(
+        bin,
+        buildCodexArgs(req, { cwd, schemaFile, bridgeUrl: session?.url }),
+        { cwd, env, stdin: codexPrompt(req), signal: opts.signal }
+      )
+      const parser = new CodexStreamParser(req, session?.names)
       for await (const line of child.lines) for (const e of parser.push(line)) yield e
       const exit = await child.exit
       for (const e of parser.finish({
@@ -397,6 +445,7 @@ export class CodexProvider implements AiProvider {
       }))
         yield e
     } finally {
+      session?.close()
       await rm(scratch, { recursive: true, force: true })
     }
   }
