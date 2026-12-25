@@ -20,11 +20,14 @@ interface CanvasUiState {
   clipboard: ClipboardPayload | null
   /** Selected connections (node selection lives in the workflow store). */
   selectedEdgeIds: string[]
+  /** "Find a step" box is open. */
+  searchOpen: boolean
   setTool(t: CanvasTool): void
   openAddMenu(m: AddMenuState): void
   closeAddMenu(): void
   setClipboard(c: ClipboardPayload | null): void
   selectEdges(ids: string[]): void
+  setSearchOpen(open: boolean): void
 }
 
 /** Canvas-only UI state (not saved with the workflow). */
@@ -33,9 +36,11 @@ export const useCanvasStore = create<CanvasUiState>((set) => ({
   addMenu: null,
   clipboard: null,
   selectedEdgeIds: [],
+  searchOpen: false,
   setTool: (tool) => set({ tool }),
   openAddMenu: (addMenu) => set({ addMenu }),
   closeAddMenu: () => set({ addMenu: null }),
   setClipboard: (clipboard) => set({ clipboard }),
-  selectEdges: (selectedEdgeIds) => set({ selectedEdgeIds })
+  selectEdges: (selectedEdgeIds) => set({ selectedEdgeIds }),
+  setSearchOpen: (searchOpen) => set({ searchOpen, ...(searchOpen ? { addMenu: null } : {}) })
 }))

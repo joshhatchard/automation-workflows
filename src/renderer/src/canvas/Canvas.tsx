@@ -32,6 +32,7 @@ import { StepNode } from './nodes/StepNode'
 import { connect, connectionProblem, moveNodes } from './ops'
 import { IS_MAC, useCanvasShortcuts } from './shortcuts'
 import { statusLook, TONE_COLOR } from './status'
+import { StepSearch } from './StepSearch'
 import { toFlowEdges, toFlowNodes, type StepFlowNode, type StepNodeData } from './to-flow'
 import { ToolPill, ViewControls } from './Toolbar'
 import './canvas.css'
@@ -288,6 +289,7 @@ function FlowCanvas() {
       <ToolPill actions={actions} />
       <ViewControls actions={actions} />
       <AddStepMenu />
+      <StepSearch />
     </div>
   )
 }
