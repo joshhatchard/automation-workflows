@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
 export type MainView = 'canvas' | 'library' | 'skills' | 'tools' | 'settings'
-export type RightPanel = 'inspector' | 'builder' | 'none'
+export type RightPanel = 'inspector' | 'builder' | 'history' | 'none'
 export type Theme = 'dark' | 'light'
 
 /** What the Library should show when another screen sends the user there. */

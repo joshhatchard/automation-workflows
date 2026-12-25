@@ -2,7 +2,13 @@ import { parseWorkflow } from '@shared/schema'
 import { createWorkflow, reId } from '@shared/factory'
 import { nowIso } from '@shared/ids'
 import { TEMPLATES, getTemplate } from '@shared/templates'
-import type { AppApi, TemplateInfo, Workflow, WorkflowTemplate } from '@shared/types'
+import type {
+  AppApi,
+  TemplateInfo,
+  TriggerSettings,
+  Workflow,
+  WorkflowTemplate
+} from '@shared/types'
 import type { RecordVersionOptions, Services } from './services'
 
 /** Everything in AppApi except the event subscription, which preload handles. */
@@ -178,6 +184,25 @@ export function createApiHandlers(s: Services, shell: ShellHooks): ApiHandlers {
       },
       models: async (id) =>
         s.providers.models ? s.providers.models(id) : [{ id: '', label: 'Default' }]
+    },
+    triggers: {
+      status: async () => s.triggers.status(),
+      getSettings: () => s.triggers.getSettings(),
+      setSettings: async (patch) => {
+        const clean: Partial<TriggerSettings> = {}
+        if (typeof patch.enabled === 'boolean') clean.enabled = patch.enabled
+        if (typeof patch.keepRunningInBackground === 'boolean')
+          clean.keepRunningInBackground = patch.keepRunningInBackground
+        if (patch.webhookHost === '127.0.0.1' || patch.webhookHost === '0.0.0.0')
+          clean.webhookHost = patch.webhookHost
+        if (
+          Number.isInteger(patch.webhookPort) &&
+          patch.webhookPort! >= 1 &&
+          patch.webhookPort! <= 65535
+        )
+          clean.webhookPort = patch.webhookPort
+        return s.triggers.updateSettings(clean)
+      }
     },
     versions: {
       list: (workflowId) => s.versions.list(workflowId),

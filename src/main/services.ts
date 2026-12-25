@@ -32,6 +32,8 @@ import type {
   ToolHandler,
   ToolId,
   ToolResult,
+  TriggerSettings,
+  TriggerStatus,
   ToolTestResult,
   VersionId,
   VersionReason,
@@ -177,6 +179,13 @@ export interface RunEngine {
   dispose(): Promise<void>
 }
 
+// ---------- triggers (src/main/engine/triggers) ----------
+export interface TriggerControl {
+  status(): TriggerStatus
+  getSettings(): Promise<TriggerSettings>
+  updateSettings(patch: Partial<TriggerSettings>): Promise<TriggerSettings>
+}
+
 export type ArtifactSaver = (input: NewArtifact) => Promise<ArtifactRef>
 
 export interface Services {
@@ -190,6 +199,8 @@ export interface Services {
   tools: ToolRegistry
   skills: SkillStore
   engine: RunEngine
+  /** Schedules and webhooks. */
+  triggers: TriggerControl
 }
 
 export class NotImplementedError extends Error {

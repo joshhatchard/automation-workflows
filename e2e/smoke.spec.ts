@@ -49,3 +49,51 @@ test('renames and duplicates from the sidebar', async () => {
     await cleanup()
   }
 })
+
+test('runs the reels template as a dry run, answers both "Your turn" steps and finds the content pack in the Library', async () => {
+  const { app, cleanup } = await launch()
+  try {
+    const win = await app.firstWindow()
+    await win
+      .getByRole('button', { name: /Viral reels to scripts/ })
+      .first()
+      .click()
+    await expect(win.locator('.react-flow__node').first()).toBeVisible()
+
+    const dry = win.getByRole('button', { name: 'Dry run' })
+    if ((await dry.getAttribute('aria-pressed')) !== 'true') await dry.click()
+    await win.getByRole('button', { name: 'Run', exact: true }).click()
+
+    // Start form
+    await win.getByLabel(/Viral reels or reference videos/).fill('https://example.com/reel/1')
+    await win.getByLabel(/Your niche/).fill('design students')
+    await win.getByRole('button', { name: 'Start', exact: true }).click()
+
+    // Your turn 1: pick reels
+    await win
+      .getByRole('button', { name: /Your turn: Pick the best reels/ })
+      .click({ timeout: 30_000 })
+    await win.getByRole('checkbox').first().click()
+    await win.getByRole('button', { name: 'Continue', exact: true }).click()
+
+    // Your turn 2: hooks to film
+    await win
+      .getByRole('button', { name: /Your turn: Choose hooks to film/ })
+      .click({ timeout: 30_000 })
+    await win.getByLabel(/^Hooks/).fill('Hook one\nHook two')
+    await win.getByRole('button', { name: 'Continue', exact: true }).click()
+
+    // Outputs land in the Library
+    await expect
+      .poll(
+        async () => {
+          await win.getByRole('button', { name: 'Library' }).click()
+          return win.getByText('content-pack.md').count()
+        },
+        { timeout: 30_000 }
+      )
+      .toBeGreaterThan(0)
+  } finally {
+    await cleanup()
+  }
+})

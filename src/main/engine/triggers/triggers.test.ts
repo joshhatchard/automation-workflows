@@ -198,3 +198,18 @@ describe('engineTriggerHost', () => {
     expect(await host.start('missing', {}, 'schedule')).toBeNull()
   })
 })
+
+describe('describeCron', () => {
+  it('says common schedules in plain words', async () => {
+    const { describeCron } = await import('@shared/cron')
+    expect(describeCron('0 9 * * *')).toBe('Every day at 9:00 AM')
+    expect(describeCron('30 17 * * 1-5')).toBe('Weekdays at 5:30 PM')
+    expect(describeCron('0 10 * * sat,sun')).toBe('Weekends at 10:00 AM')
+    expect(describeCron('0 9 * * 1')).toBe('Every Monday at 9:00 AM')
+    expect(describeCron('0 0 1 * *')).toBe('On day 1 of every month at 12:00 AM')
+    expect(describeCron('@hourly')).toBe('Every hour')
+    expect(describeCron('*/15 * * * *')).toBe('Every 15 minutes')
+    expect(describeCron('0 9 1 jan *')).toBe('0 9 1 jan *')
+    expect(describeCron('nonsense')).toBe('nonsense')
+  })
+})

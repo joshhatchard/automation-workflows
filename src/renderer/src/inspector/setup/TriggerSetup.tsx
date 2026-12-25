@@ -1,46 +1,72 @@
-import type { TriggerNode } from '@shared/types'
-import { Button } from '@/components/ui/button'
+import type { TriggerConfig, TriggerNode } from '@shared/types'
+import { useWorkflowStore } from '@/store/workflow-store'
+import {
+  BackgroundToggle,
+  cleanPath,
+  localTimeZone,
+  ScheduleFields,
+  TriggerNotices,
+  useTriggers,
+  WebhookFields
+} from '@/triggers'
+import { cn } from '@/lib/utils'
 import { useNodeEdit } from '../use-node-edit'
-import { Chip, Notice, Section } from '../ui'
+import { Section } from '../ui'
 import { FieldListEditor } from './FieldListEditor'
+
+const MODES: { type: TriggerConfig['type']; label: string; hint: string }[] = [
+  { type: 'manual', label: 'When you press Run', hint: 'You start it yourself.' },
+  { type: 'schedule', label: 'On a schedule', hint: 'Runs by itself while Flowboard is open.' },
+  { type: 'webhook', label: 'From a link (webhook)', hint: 'Another app calls an address.' }
+]
 
 export function TriggerSetup({ node }: { node: TriggerNode }) {
   const { replaceConfig } = useNodeEdit(node.id)
+  const workflow = useWorkflowStore((s) => s.workflow)
   const c = node.config
+  const auto = c.type !== 'manual'
+  const { status, settings, setSettings } = useTriggers(auto ? 4000 : 60_000)
+
+  const pick = (type: TriggerConfig['type']): void => {
+    if (type === c.type) return
+    if (type === 'manual') replaceConfig({ type: 'manual', inputs: [] })
+    if (type === 'schedule')
+      replaceConfig({ type: 'schedule', cron: '0 9 * * 1-5', timezone: localTimeZone() })
+    if (type === 'webhook')
+      replaceConfig({ type: 'webhook', path: cleanPath(workflow?.name ?? '') || 'start' })
+  }
+
   return (
     <>
       <Section title="How it starts">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 rounded-md bg-panel-2 px-2 py-1.5 text-xs">
-            <span className="size-2 rounded-full bg-ok" /> When you press Run
-            {c.type === 'manual' && <Chip className="ml-auto bg-accent/20 text-accent">On</Chip>}
-          </div>
-          {(['schedule', 'webhook'] as const).map((t) => (
-            <div
-              key={t}
-              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-fg-3"
+        <div role="radiogroup" aria-label="How it starts" className="space-y-1">
+          {MODES.map((m) => (
+            <button
+              key={m.type}
+              type="button"
+              role="radio"
+              aria-checked={c.type === m.type}
+              onClick={() => pick(m.type)}
+              className={cn(
+                'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs',
+                c.type === m.type ? 'bg-accent/15 text-fg' : 'text-fg-2 hover:bg-panel-2'
+              )}
             >
-              <span className="size-2 rounded-full bg-fg-3" />
-              {t === 'schedule' ? 'On a schedule' : 'From a link (webhook)'}
-              <Chip className="ml-auto">Coming soon</Chip>
-            </div>
+              <span
+                className={cn(
+                  'size-2 shrink-0 rounded-full',
+                  c.type === m.type ? 'bg-accent' : 'bg-fg-3'
+                )}
+              />
+              <span className="min-w-0">
+                <span className="block">{m.label}</span>
+                <span className="block text-[11px] text-fg-3">{m.hint}</span>
+              </span>
+            </button>
           ))}
         </div>
-        {c.type !== 'manual' && (
-          <Notice tone="warning">
-            This step is set to start{' '}
-            {c.type === 'schedule' ? `on a schedule (${c.cron})` : `from a link (${c.path})`}, which
-            isn’t ready yet.{' '}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => replaceConfig({ type: 'manual', inputs: [] })}
-            >
-              Run it by hand instead
-            </Button>
-          </Notice>
-        )}
       </Section>
+
       {c.type === 'manual' && (
         <Section title="Ask when starting">
           <FieldListEditor
@@ -51,6 +77,37 @@ export function TriggerSetup({ node }: { node: TriggerNode }) {
             emptyText="Nothing is asked when you press Run."
           />
           <p className="text-[11px] text-fg-3">Later steps use these as {'{{trigger.<key>}}'}.</p>
+        </Section>
+      )}
+
+      {c.type === 'schedule' && (
+        <Section title="Schedule">
+          <ScheduleFields
+            cron={c.cron}
+            timezone={c.timezone}
+            onChange={(next) => replaceConfig({ type: 'schedule', ...next })}
+          />
+          <TriggerNotices status={status} workflowId={workflow?.id} />
+        </Section>
+      )}
+
+      {c.type === 'webhook' && (
+        <Section title="Webhook">
+          <WebhookFields
+            path={c.path}
+            secret={c.secret}
+            workflowId={workflow?.id}
+            status={status}
+            settings={settings}
+            onChange={(next) => replaceConfig({ type: 'webhook', ...next })}
+          />
+          <TriggerNotices status={status} workflowId={workflow?.id} />
+        </Section>
+      )}
+
+      {auto && (
+        <Section title="While the window is closed">
+          <BackgroundToggle settings={settings} onChange={(p) => void setSettings(p)} />
         </Section>
       )}
     </>

@@ -2,6 +2,7 @@ import { ReactFlowProvider } from '@xyflow/react'
 import { useEffect } from 'react'
 import { BuilderPanel } from '@/builder/BuilderPanel'
 import { Canvas } from '@/canvas/Canvas'
+import { VersionHistoryPanel } from '@/history'
 import { Inspector } from '@/inspector/Inspector'
 import { LibraryView } from '@/library/LibraryView'
 import { RunPanel } from '@/run/RunPanel'
@@ -48,7 +49,15 @@ export function App() {
                 </div>
                 {rightPanel !== 'none' && (workflow || rightPanel === 'builder') && (
                   <aside className="w-80 shrink-0 overflow-y-auto border-l border-border bg-panel">
-                    {rightPanel === 'builder' ? <BuilderPanel /> : <Inspector />}
+                    {rightPanel === 'builder' ? (
+                      <BuilderPanel />
+                    ) : rightPanel === 'history' ? (
+                      <VersionHistoryPanel
+                        onClose={() => useUiStore.getState().setRightPanel('inspector')}
+                      />
+                    ) : (
+                      <Inspector />
+                    )}
                   </aside>
                 )}
               </div>

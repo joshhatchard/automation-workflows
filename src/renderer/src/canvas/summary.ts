@@ -1,3 +1,4 @@
+import { describeCron } from '@shared/cron'
 import type { NodeRunState, ProviderId, WorkflowNode } from '@shared/types'
 
 export const PROVIDER_LABEL: Record<ProviderId, string> = {
@@ -24,8 +25,9 @@ export function nodeSummary(
   switch (node.kind) {
     case 'trigger': {
       const c = node.config
-      if (c.type === 'schedule') return { chips: [], line: 'On a schedule (coming soon)' }
-      if (c.type === 'webhook') return { chips: [], line: 'From a webhook (coming soon)' }
+      if (c.type === 'schedule') return { chips: [], line: describeCron(c.cron) }
+      if (c.type === 'webhook')
+        return { chips: [], line: `From a webhook · /hooks/${c.path.replace(/^\/+/, '')}` }
       const n = c.inputs?.length ?? 0
       return { chips: [], line: n ? `Run by hand · asks for ${plural(n, 'thing')}` : 'Run by hand' }
     }
