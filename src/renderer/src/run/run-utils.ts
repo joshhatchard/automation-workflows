@@ -172,19 +172,8 @@ export function waitingSteps(run: Run): NodeRunState[] {
   return Object.values(run.nodes).filter((s) => s.status === 'waiting_input' && s.humanRequest)
 }
 
-export function formatDuration(ms: number): string {
-  const s = Math.round(ms / 1000)
-  if (s < 60) return `${s}s`
-  const m = Math.floor(s / 60)
-  if (m < 60) return `${m}m ${String(s % 60).padStart(2, '0')}s`
-  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
-}
-
-export function formatCost(usd: number): string {
-  if (usd <= 0) return '$0'
-  if (usd < 0.01) return '<$0.01'
-  return `$${usd.toFixed(2)}`
-}
+/** Same formats as the rest of the app (inspector, node pills). */
+export { formatCost, formatDuration } from '@shared/stats'
 
 export function formatWhen(iso: IsoDate, now = Date.now()): string {
   const t = Date.parse(iso)

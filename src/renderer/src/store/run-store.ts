@@ -140,6 +140,20 @@ const desktopNotifier: Notifier = (notice, run) => {
     })
 }
 
+/** Runs that are waiting for the user right now. */
+export function waitingRunCount(runs: Record<RunId, Run>): number {
+  return Object.values(runs).filter((r) => r.status === 'waiting').length
+}
+
+let lastBadge = -1
+/** Keep the Dock / taskbar badge in step with how many runs need the user. */
+function syncBadge(runs: Record<RunId, Run>): void {
+  const count = waitingRunCount(runs)
+  if (count === lastBadge) return
+  lastBadge = count
+  void api.app?.setBadge?.(count)?.catch(() => {})
+}
+
 let notifier: Notifier = desktopNotifier
 /** Swap the notifier (tests, or the shell if it prefers native notifications). Null restores the default. */
 export function setRunNotifier(fn: Notifier | null): void {
@@ -160,6 +174,8 @@ interface RunState {
   humanInput: { runId: RunId; nodeId: NodeId } | null
   /** Last thing that went wrong, in plain words, for the run panel to show. */
   error: string | null
+  /** Two runs open side by side (older first). */
+  compare: { a: RunId; b: RunId } | null
 
   start(workflowId: WorkflowId, triggerInputs?: Record<string, unknown>): Promise<RunId | null>
   stop(runId?: RunId): Promise<void>
@@ -176,6 +192,11 @@ interface RunState {
   /** Send the open panel's answers; the engine carries the run on. */
   submitHumanInput(values: Record<string, unknown>): Promise<void>
   clearError(): void
+  /** Open the comparison of two runs of the same workflow (loads them if needed). */
+  openCompare(a: RunId, b: RunId): Promise<void>
+  closeCompare(): void
+  /** Load runs left waiting for the user (e.g. from before a restart) so they badge and notify. */
+  syncWaiting(): Promise<void>
   handle(e: RunEvent): void
 }
 
@@ -199,6 +220,7 @@ export const useRunStore = create<RunState>((set, get) => ({
   dryRunIds: [],
   humanInput: null,
   error: null,
+  compare: null,
 
   async start(workflowId, triggerInputs) {
     const dryRun = get().dryRun
@@ -250,6 +272,7 @@ export const useRunStore = create<RunState>((set, get) => ({
     for (const e of queued) if (e.type !== 'node.text') run = applyRunEvent(run, e)
     const loaded = run
     set((s) => ({ runs: { ...s.runs, [runId]: loaded } }))
+    syncBadge(get().runs)
     return loaded
   },
 
@@ -312,6 +335,34 @@ export const useRunStore = create<RunState>((set, get) => ({
     set({ error: null })
   },
 
+  async openCompare(a, b) {
+    const [ra, rb] = await Promise.all(
+      [a, b].map(async (id) => get().runs[id] ?? (await get().load(id)))
+    )
+    if (!ra || !rb) {
+      set({ error: "Couldn't open one of those runs to compare." })
+      return
+    }
+    const older = ra.startedAt <= rb.startedAt
+    set({ compare: older ? { a, b } : { a: b, b: a } })
+  },
+
+  closeCompare() {
+    set({ compare: null })
+  },
+
+  async syncWaiting() {
+    try {
+      const workflows = await api.workflows.list()
+      const lists = await Promise.all(workflows.map((w) => api.runs.list(w.id).catch(() => [])))
+      const waiting = lists.flat().filter((r) => r.status === 'waiting' && !get().runs[r.id])
+      await Promise.all(waiting.map((r) => get().load(r.id)))
+    } catch {
+      // best effort: the badge catches up as runs load
+    }
+    syncBadge(get().runs)
+  },
+
   handle(e) {
     const queue = pending.get(e.runId)
     if (queue) {
@@ -348,6 +399,7 @@ export const useRunStore = create<RunState>((set, get) => ({
           : {})
       }
     })
+    if (next.status !== prev.status) syncBadge(get().runs)
     const notice = runNotice(prev, next)
     if (notice) {
       try {
@@ -365,6 +417,7 @@ export function subscribeToRunEvents(): () => void {
   if (subscribed) return () => {}
   subscribed = true
   const off = api.runs.onEvent((e) => useRunStore.getState().handle(e))
+  void useRunStore.getState().syncWaiting()
   return () => {
     subscribed = false
     off()
