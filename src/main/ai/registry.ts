@@ -1,4 +1,11 @@
-import type { AiProvider, AiSettings, ProviderId, ProviderStatus } from '@shared/types'
+import type {
+  AiProvider,
+  AiSettings,
+  ModelOption,
+  ProviderId,
+  ProviderStatus,
+  ProviderTestResult
+} from '@shared/types'
 import type { KeyValueStore, ProviderRegistry } from '../services'
 import { MockProvider } from './providers/mock'
 import { StubProvider } from './providers/stub'
@@ -50,6 +57,21 @@ export class DefaultProviderRegistry implements ProviderRegistry {
         p.detect().catch((e) => ({ id: p.id, label: p.label, available: false, reason: String(e) }))
       )
     )
+  }
+
+  async test(id: ProviderId): Promise<ProviderTestResult> {
+    const p = this.get(id)
+    if (p.test) return p.test()
+    const st = await p.detect()
+    return {
+      ok: st.available,
+      message: st.available ? (st.detail ?? 'Connected') : (st.reason ?? 'Not available')
+    }
+  }
+
+  async models(id: ProviderId): Promise<ModelOption[]> {
+    const p = this.get(id)
+    return p.models ? p.models() : [{ id: '', label: 'Default' }]
   }
 
   async setAnthropicKey(key: string | null): Promise<void> {

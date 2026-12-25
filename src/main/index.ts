@@ -5,6 +5,7 @@ import { createApiHandlers } from './api-handlers'
 import { createServices } from './create-services'
 import { forwardRunEvents, registerIpc } from './ipc'
 import { safeStorageSecret } from './secrets'
+import { pruneOldRuns, settleWrites } from './storage'
 
 const isDev = !app.isPackaged && !!process.env['ELECTRON_RENDERER_URL']
 
@@ -56,14 +57,30 @@ app.whenReady().then(async () => {
     () => webContents.getAllWebContents()
   )
   await services.engine.recover().catch((e) => console.error('Run recovery failed', e))
+  // Clean up old finished runs in the background (pinned files are kept).
+  void pruneOldRuns(services.runStore, services.artifactStore).catch((e) =>
+    console.error('Pruning old runs failed', e)
+  )
 
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
-  app.on('before-quit', () => {
-    void services.engine.dispose()
-    void services.tools.dispose()
+  // On quit: stop runs, then let the last debounced writes land before exiting.
+  let quitting = false
+  app.on('before-quit', (e) => {
+    if (quitting) return
+    quitting = true
+    e.preventDefault()
+    const shutdown = async (): Promise<void> => {
+      await services.engine.dispose().catch(() => {})
+      await services.runs.flush().catch(() => {})
+      await settleWrites().catch(() => {})
+      await services.tools.dispose().catch(() => {})
+    }
+    void Promise.race([shutdown(), new Promise((r) => setTimeout(r, 3000))]).finally(() =>
+      app.quit()
+    )
   })
 })
 

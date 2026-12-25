@@ -1,0 +1,190 @@
+import { create } from 'zustand'
+import type { ProviderId, ProviderStatus, Workflow, WorkflowId } from '@shared/types'
+import { api } from '@/lib/api'
+import { useWorkflowStore } from '@/store/workflow-store'
+import { changedSince, diffWorkflows, type WorkflowDiff } from './diff'
+
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'ai' | 'system'
+  text: string
+}
+
+/** An AI change waiting for Apply or Discard. */
+export interface Proposal {
+  workflowId: WorkflowId
+  /** The workflow as it was when we asked. */
+  base: Workflow
+  /** The workflow with the AI's change in it. */
+  workflow: Workflow
+  notes: string
+  diff: WorkflowDiff
+  /** Everything asked so far for this proposal (follow-ups refine it). */
+  prompt: string
+}
+
+interface BuilderState {
+  messages: ChatMessage[]
+  provider: ProviderId
+  model: string
+  providers: ProviderStatus[]
+  busy: boolean
+  proposal: Proposal | null
+  /** The chat belongs to this workflow; switching workflows clears it. */
+  workflowId: WorkflowId | null
+  loadProviders(): Promise<void>
+  setProvider(id: ProviderId): void
+  setModel(model: string): void
+  send(text: string): Promise<void>
+  apply(): void
+  discard(): void
+  reset(workflowId: WorkflowId | null): void
+}
+
+let seq = 0
+const msg = (role: ChatMessage['role'], text: string): ChatMessage => ({
+  id: `m${++seq}`,
+  role,
+  text
+})
+
+export const useBuilderStore = create<BuilderState>((set, get) => ({
+  messages: [],
+  provider: 'claude-code',
+  model: '',
+  providers: [],
+  busy: false,
+  proposal: null,
+  workflowId: null,
+
+  async loadProviders() {
+    const [providers, settings] = await Promise.all([
+      api.ai.providers().catch(() => [] as ProviderStatus[]),
+      api.ai.getSettings().catch(() => null)
+    ])
+    const preferred = settings?.defaultProvider ?? get().provider
+    const usable = providers.find((p) => p.id === preferred && p.available)
+      ? preferred
+      : (providers.find((p) => p.available && p.id !== 'mock')?.id ?? preferred)
+    set({ providers, provider: usable, model: get().model || (settings?.defaultModel ?? '') })
+  },
+
+  setProvider(provider) {
+    set({ provider })
+  },
+
+  setModel(model) {
+    set({ model })
+  },
+
+  async send(raw) {
+    const text = raw.trim()
+    if (!text || get().busy) return
+    const wfStore = useWorkflowStore.getState()
+
+    set((s) => ({ messages: [...s.messages, msg('user', text)], busy: true }))
+    try {
+      // "New workflow from a prompt": start from a blank one.
+      if (!wfStore.workflow) await wfStore.create()
+      await useWorkflowStore.getState().save() // main reads the saved copy
+      const base = useWorkflowStore.getState().workflow
+      if (!base) throw new Error('Couldn’t open a workflow to build in.')
+      if (get().workflowId !== base.id) set({ workflowId: base.id })
+
+      // A follow-up while a change is waiting refines that change.
+      const pending = get().proposal
+      const prompt =
+        pending && pending.workflowId === base.id && !changedSince(pending.base, base)
+          ? `${pending.prompt}\n\nThen also: ${text}`
+          : text
+
+      const { provider, model } = get()
+      const res = await api.ai.buildWorkflow({
+        prompt,
+        provider,
+        ...(model.trim() ? { model: model.trim() } : {}),
+        baseWorkflowId: base.id
+      })
+      const diff = diffWorkflows(base, res.workflow)
+      const reply = res.notes.trim() || 'Here’s a change.'
+      if (diff.empty) {
+        set((s) => ({
+          proposal: null,
+          messages: [...s.messages, msg('ai', `${reply}\n\nThat doesn’t change anything, though.`)]
+        }))
+        return
+      }
+      set((s) => ({
+        proposal: { workflowId: base.id, base, workflow: res.workflow, notes: reply, diff, prompt },
+        messages: [...s.messages, msg('ai', reply)]
+      }))
+    } catch (e) {
+      set((s) => ({ messages: [...s.messages, msg('system', errorText(e))] }))
+    } finally {
+      set({ busy: false })
+    }
+  },
+
+  apply() {
+    const p = get().proposal
+    if (!p) return
+    const wfStore = useWorkflowStore.getState()
+    const current = wfStore.workflow
+    if (!current || current.id !== p.workflowId) {
+      set((s) => ({
+        proposal: null,
+        messages: [...s.messages, msg('system', 'That change was for another workflow.')]
+      }))
+      return
+    }
+    if (changedSince(p.base, current)) {
+      set((s) => ({
+        messages: [
+          ...s.messages,
+          msg(
+            'system',
+            'The workflow changed since I drafted this, so I didn’t apply it. Ask again and I’ll redo it on the latest version.'
+          )
+        ]
+      }))
+      return
+    }
+    wfStore.update(
+      (wf) => ({
+        ...p.workflow,
+        createdAt: wf.createdAt,
+        updatedAt: wf.updatedAt,
+        viewport: wf.viewport
+      }),
+      { by: 'ai' }
+    )
+    if (p.diff.added.length) wfStore.select(p.diff.added)
+    set((s) => ({ proposal: null, messages: [...s.messages, msg('system', 'Applied.')] }))
+  },
+
+  discard() {
+    if (!get().proposal) return
+    set((s) => ({ proposal: null, messages: [...s.messages, msg('system', 'Discarded.')] }))
+  },
+
+  reset(workflowId) {
+    set({ messages: [], proposal: null, workflowId })
+  }
+}))
+
+function errorText(e: unknown): string {
+  const raw = e instanceof Error ? e.message : String(e)
+  // Electron wraps main-process errors: "Error invoking remote method 'ai:buildWorkflow': Error: ..."
+  return raw.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '')
+}
+
+/**
+ * For the canvas: the change waiting for Apply, if it's for the open workflow.
+ * Render `proposal.workflow` and highlight `diff.added` / `diff.changed`, and
+ * show `diff.removed` faded, while this is non-null.
+ */
+export function useBuilderPreview(): Proposal | null {
+  const proposal = useBuilderStore((s) => s.proposal)
+  const openId = useWorkflowStore((s) => s.workflow?.id)
+  return proposal && proposal.workflowId === openId ? proposal : null
+}
