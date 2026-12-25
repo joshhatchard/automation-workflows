@@ -1,5 +1,8 @@
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { BUILTIN_TOOL_IDS } from '@shared/builtin-ids'
 import type {
+  AiToolSpec,
   CustomToolSpec,
   McpServerConfig,
   McpServerStatus,
@@ -10,46 +13,187 @@ import type {
   ToolResult
 } from '@shared/types'
 import { NotImplementedError, type ToolRegistry } from '../services'
-import { BUILTIN_TOOL_DEFS } from './builtin/definitions'
+import { detectBinaries, findBinary, type BinaryLocator, type Binaries } from './binaries'
+import { createBuiltinHandlers } from './builtin'
+import { createCustomHandler, normaliseCustomSpec } from './custom'
+import { runProcess } from './exec'
+import { asObject, missingRequired } from './input'
+import { readJsonFile, writeJsonFile } from './json'
+
+export interface ToolRegistryOptions {
+  /** Folder for custom-tools.json (and later mcp.json). Omit to keep custom tools in memory. */
+  dir?: string
+  /** Extra handlers; they replace built-ins with the same id (tests use this for fakes). */
+  handlers?: ToolHandler[]
+  locate?: BinaryLocator
+  fetch?: typeof fetch
+  platform?: NodeJS.Platform
+}
+
+interface CustomToolsFile {
+  version: 1
+  tools: CustomToolSpec[]
+}
+
+/** The tools an agent may call, in the shape providers want. Unavailable tools are left out. */
+export function toAiToolSpecs(defs: ToolDefinition[], only?: ToolId[]): AiToolSpec[] {
+  const wanted = only ? new Set(only) : null
+  return defs
+    .filter((d) => d.available && (!wanted || wanted.has(d.id)))
+    .map(({ id, name, description, inputSchema }) => ({ id, name, description, inputSchema }))
+}
 
 /**
- * TODO(tools workstream): real handlers for built-ins, custom command/http
- * tools, and MCP servers (@modelcontextprotocol/sdk client).
+ * Built-in tools, the user's own command/web tools, and (next PR) MCP server
+ * tools. Binaries are looked up once on first use; `rescan()` looks again.
  */
 export class DefaultToolRegistry implements ToolRegistry {
-  private readonly handlers = new Map<ToolId, ToolHandler>()
+  private readonly opts: ToolRegistryOptions
+  private builtins = new Map<ToolId, ToolHandler>()
+  private custom = new Map<ToolId, { spec: CustomToolSpec; handler: ToolHandler }>()
+  private overrides = new Map<ToolId, ToolHandler>()
+  private loading: Promise<void> | null = null
+  private bins: Binaries | null = null
+  /** Problems loading saved files, shown on the Tools page later. */
+  readonly loadErrors: string[] = []
 
-  constructor(handlers: ToolHandler[] = []) {
-    for (const id of BUILTIN_TOOL_IDS) {
-      this.handlers.set(id, {
-        definition: { ...BUILTIN_TOOL_DEFS[id], available: false, reason: 'Not built yet' },
-        execute: async () => ({
-          ok: false,
-          text: '',
-          error: `${BUILTIN_TOOL_DEFS[id].name} isn't built yet.`
-        })
-      })
+  constructor(opts: ToolRegistryOptions | ToolHandler[] = {}) {
+    this.opts = Array.isArray(opts) ? { handlers: opts } : opts
+    for (const h of this.opts.handlers ?? []) this.overrides.set(h.definition.id, h)
+  }
+
+  private get fetchImpl(): typeof fetch {
+    return this.opts.fetch ?? globalThis.fetch
+  }
+  private get locate(): BinaryLocator {
+    return this.opts.locate ?? findBinary
+  }
+  private get customFile(): string | null {
+    return this.opts.dir ? join(this.opts.dir, 'custom-tools.json') : null
+  }
+
+  private ready(): Promise<void> {
+    this.loading ??= this.load()
+    return this.loading
+  }
+
+  private async load(): Promise<void> {
+    this.bins = await detectBinaries(this.locate)
+    this.builtins = new Map(
+      createBuiltinHandlers({
+        bins: this.bins,
+        fetch: this.fetchImpl,
+        run: runProcess,
+        platform: this.opts.platform ?? process.platform
+      }).map((h) => [h.definition.id, h])
+    )
+    const file = this.customFile
+    if (file) {
+      const saved = await readJsonFile<CustomToolsFile>(file, (e) =>
+        this.loadErrors.push(`Couldn’t read your custom tools: ${e.message}`)
+      )
+      for (const raw of saved?.tools ?? []) {
+        try {
+          const spec = normaliseCustomSpec(raw)
+          this.custom.set(spec.id, { spec, handler: await this.customHandler(spec) })
+        } catch (e) {
+          this.loadErrors.push(`Skipped a custom tool: ${(e as Error).message}`)
+        }
+      }
     }
-    for (const h of handlers) this.handlers.set(h.definition.id, h)
+  }
+
+  private customHandler(spec: CustomToolSpec): Promise<ToolHandler> {
+    return createCustomHandler(spec, { fetch: this.fetchImpl, locate: this.locate })
+  }
+
+  /** Look for ffmpeg, yt-dlp and voices again (e.g. after the user installs one). */
+  async rescan(): Promise<ToolDefinition[]> {
+    this.loading = null
+    this.custom.clear()
+    return this.list()
+  }
+
+  private all(): ToolHandler[] {
+    const out = new Map<ToolId, ToolHandler>()
+    for (const [id, h] of this.builtins) out.set(id, h)
+    for (const [id, c] of this.custom) out.set(id, c.handler)
+    for (const [id, h] of this.overrides) out.set(id, h)
+    return [...out.values()]
   }
 
   async list(): Promise<ToolDefinition[]> {
-    return [...this.handlers.values()].map((h) => h.definition)
+    await this.ready()
+    return this.all().map((h) => h.definition)
   }
+
   async get(id: ToolId): Promise<ToolHandler | undefined> {
-    return this.handlers.get(id)
+    await this.ready()
+    return this.overrides.get(id) ?? this.custom.get(id)?.handler ?? this.builtins.get(id)
   }
+
   async execute(id: ToolId, input: unknown, ctx: ToolContext): Promise<ToolResult> {
-    const h = this.handlers.get(id)
-    if (!h) return { ok: false, text: '', error: `Unknown tool: ${id}` }
-    return h.execute(input, ctx)
+    const h = await this.get(id)
+    if (!h) return { ok: false, text: '', error: `There’s no tool called ${id}.` }
+    const def = h.definition
+    if (!def.available)
+      return { ok: false, text: '', error: def.reason ?? `${def.name} isn’t available.` }
+    if (ctx.signal.aborted) return { ok: false, text: '', error: 'Stopped' }
+    const missing = missingRequired(def.inputSchema, asObject(input))
+    if (missing) return { ok: false, text: '', error: `${def.name} needs “${missing}”.` }
+    try {
+      await mkdir(ctx.workDir, { recursive: true })
+      return await h.execute(input, ctx)
+    } catch (e) {
+      const err = e as Error
+      const stopped = ctx.signal.aborted || err.name === 'AbortError'
+      const timeout = err.name === 'TimeoutError'
+      return {
+        ok: false,
+        text: '',
+        error:
+          stopped && !timeout
+            ? 'Stopped'
+            : timeout
+              ? `${def.name} took too long.`
+              : err.message || String(e)
+      }
+    }
   }
-  async saveCustom(_spec: CustomToolSpec): Promise<ToolDefinition> {
-    throw new NotImplementedError('Custom tools')
+
+  async saveCustom(raw: CustomToolSpec): Promise<ToolDefinition> {
+    await this.ready()
+    const spec = normaliseCustomSpec(raw)
+    if ((BUILTIN_TOOL_IDS as readonly string[]).includes(spec.id))
+      throw new Error('That name is taken by a built-in tool.')
+    const handler = await this.customHandler(spec)
+    this.custom.set(spec.id, { spec, handler })
+    await this.persistCustom()
+    return handler.definition
   }
-  async deleteCustom(_id: ToolId): Promise<void> {
-    throw new NotImplementedError('Custom tools')
+
+  async deleteCustom(id: ToolId): Promise<void> {
+    await this.ready()
+    if (!this.custom.delete(id)) return
+    await this.persistCustom()
   }
+
+  /** The saved spec, so the Tools page can edit it. */
+  async customSpec(id: ToolId): Promise<CustomToolSpec | undefined> {
+    await this.ready()
+    return this.custom.get(id)?.spec
+  }
+
+  private async persistCustom(): Promise<void> {
+    const file = this.customFile
+    if (!file) return
+    const data: CustomToolsFile = {
+      version: 1,
+      tools: [...this.custom.values()].map((c) => c.spec)
+    }
+    await writeJsonFile(file, data)
+  }
+
   async mcpServers(): Promise<{ config: McpServerConfig; status: McpServerStatus }[]> {
     return []
   }
