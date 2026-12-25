@@ -1,5 +1,6 @@
 import {
   Bot,
+  Frame,
   FileOutput,
   MousePointerClick,
   Play,
@@ -10,13 +11,13 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { NODE_KIND_META } from '@shared/factory'
 import { topoSort, validateWorkflow } from '@shared/graph'
 import type { NodeKind, Workflow as WorkflowDoc, WorkflowNode } from '@shared/types'
 import { cn } from '@/lib/utils'
 import { useWorkflowStore } from '@/store/workflow-store'
 import { useCatalogStore } from './catalog-store'
 import { STATUS_LABELS, STATUS_TONE } from './lib/format'
+import { isSection, kindLabel } from './lib/kind'
 import { InputTab, LogsTab, OutputTab } from './run/RunTabs'
 import { TestTab } from './run/TestTab'
 import { useNodeRun } from './run/use-node-run'
@@ -28,6 +29,11 @@ import { OutputSetup } from './setup/OutputSetup'
 import { ToolSetup } from './setup/ToolSetup'
 import { TriggerSetup } from './setup/TriggerSetup'
 import { Chip, Empty, Notice } from './ui'
+
+/** Icon for a step; section notes get a frame. */
+export function kindIcon(node: WorkflowNode): LucideIcon {
+  return isSection(node) ? Frame : KIND_ICONS[node.kind]
+}
 
 export const KIND_ICONS: Record<NodeKind, LucideIcon> = {
   trigger: Play,
@@ -111,7 +117,7 @@ function NodeInspector({ node }: { node: WorkflowNode }) {
     go(TABS[n]!.id, false)
   }
   const { state } = useNodeRun(node.id)
-  const Icon = KIND_ICONS[node.kind]
+  const Icon = kindIcon(node)
   const hasOutput = !!state?.output || !!state?.streamText
 
   return (
@@ -119,7 +125,7 @@ function NodeInspector({ node }: { node: WorkflowNode }) {
       <header className="border-b border-border px-3 pt-3">
         <div className="flex items-center gap-2">
           <Icon className="size-4 shrink-0 text-fg-2" aria-hidden />
-          <span className="text-[11px] text-fg-3">{NODE_KIND_META[node.kind].label}</span>
+          <span className="text-[11px] text-fg-3">{kindLabel(node)}</span>
           {state && state.status !== 'idle' && (
             <Chip className={cn('ml-auto', STATUS_TONE[state.status])}>
               {STATUS_LABELS[state.status]}
@@ -309,7 +315,7 @@ function StepList({ steps }: { steps: WorkflowNode[] }) {
   return (
     <ul ref={list} aria-label="Steps" className="space-y-0.5 px-2 pb-3" onKeyDown={move}>
       {steps.map((n) => {
-        const Icon = KIND_ICONS[n.kind]
+        const Icon = kindIcon(n)
         return (
           <li key={n.id}>
             <button
@@ -318,9 +324,7 @@ function StepList({ steps }: { steps: WorkflowNode[] }) {
             >
               <Icon className="size-3.5 shrink-0 text-fg-3" aria-hidden />
               <span className="truncate">{n.label || 'Untitled step'}</span>
-              <span className="ml-auto shrink-0 text-[10px] text-fg-3">
-                {NODE_KIND_META[n.kind].label}
-              </span>
+              <span className="ml-auto shrink-0 text-[10px] text-fg-3">{kindLabel(n)}</span>
             </button>
           </li>
         )
