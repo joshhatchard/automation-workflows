@@ -1,5 +1,12 @@
 import { create } from 'zustand'
-import type { ModelOption, ProviderId, ProviderStatus, Skill, ToolDefinition } from '@shared/types'
+import type {
+  AiSettings,
+  ModelOption,
+  ProviderId,
+  ProviderStatus,
+  Skill,
+  ToolDefinition
+} from '@shared/types'
 import { api } from '@/lib/api'
 
 /**
@@ -10,6 +17,8 @@ interface CatalogState {
   providers: ProviderStatus[]
   skills: Skill[]
   tools: ToolDefinition[]
+  /** App-wide AI settings, for showing what "default" resolves to. */
+  settings: AiSettings | null
   loaded: boolean
   loading: boolean
   error: string | null
@@ -25,6 +34,7 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
   providers: [],
   skills: [],
   tools: [],
+  settings: null,
   loaded: false,
   loading: false,
   error: null,
@@ -45,16 +55,18 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
   async load(force) {
     if (get().loading || (get().loaded && !force)) return
     set({ loading: true })
-    const [providers, skills, tools] = await Promise.allSettled([
+    const [providers, skills, tools, settings] = await Promise.allSettled([
       api.ai.providers(),
       api.skills.list(),
-      api.tools.list()
+      api.tools.list(),
+      Promise.resolve().then(() => api.ai.getSettings())
     ])
     const failed = [providers, skills, tools].find((r) => r.status === 'rejected')
     set({
       providers: providers.status === 'fulfilled' ? providers.value : get().providers,
       skills: skills.status === 'fulfilled' ? skills.value : get().skills,
       tools: tools.status === 'fulfilled' ? tools.value : get().tools,
+      settings: settings.status === 'fulfilled' ? settings.value : get().settings,
       loaded: true,
       loading: false,
       error: failed ? String((failed as PromiseRejectedResult).reason?.message ?? failed) : null

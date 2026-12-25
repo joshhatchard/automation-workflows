@@ -19,10 +19,14 @@ const OTHER = '__other__'
  */
 export function ModelPicker({
   model,
-  onChange
+  onChange,
+  id = 'insp-model',
+  label = 'Model'
 }: {
   model: ModelRef
   onChange(model: string | undefined): void
+  id?: string
+  label?: string
 }) {
   const options = useCatalogStore((s) => s.models[model.provider])
   const loadModels = useCatalogStore((s) => s.loadModels)
@@ -40,8 +44,8 @@ export function ModelPicker({
   if (!options || listed.length === 0 || typing) {
     return (
       <Field
-        label="Model"
-        htmlFor="insp-model"
+        label={label}
+        htmlFor={id}
         action={
           typing && listed.length > 0 ? (
             <Button variant="ghost" size="sm" onClick={() => setTyping(false)}>
@@ -51,14 +55,14 @@ export function ModelPicker({
         }
       >
         <TextInput
-          id="insp-model"
-          list="insp-model-suggestions"
+          id={id}
+          list={`${id}-suggestions`}
           placeholder="Default"
           spellCheck={false}
           value={current}
           onChange={(e) => onChange(e.target.value || undefined)}
         />
-        <datalist id="insp-model-suggestions">
+        <datalist id={`${id}-suggestions`}>
           {(MODEL_SUGGESTIONS[model.provider] ?? []).map((m) => (
             <option key={m} value={m} />
           ))}
@@ -68,9 +72,9 @@ export function ModelPicker({
   }
 
   return (
-    <Field label="Model" htmlFor="insp-model" hint={selected?.description}>
+    <Field label={label} htmlFor={id} hint={selected?.description}>
       <Select
-        id="insp-model"
+        id={id}
         value={current}
         onChange={(e) => {
           if (e.target.value === OTHER) setTyping(true)
