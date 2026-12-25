@@ -1,0 +1,17 @@
+{
+  "summary": "Added a thumbnail step.",
+  "ops": [
+    { "op": "addNode", "kind": "trigger", "key": "new_start", "label": "Start again" },
+    {
+      "op": "addNode",
+      "kind": "agent",
+      "key": "thumbnails",
+      "label": "Thumbnail ideas",
+      "after": "scripts",
+      "config": {
+        "instructions": "Suggest 3 thumbnail ideas per script.",
+        "outputFormat": "markdown"
+      }
+    }
+  ]
+}

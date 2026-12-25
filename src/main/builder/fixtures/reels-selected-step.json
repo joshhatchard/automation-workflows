@@ -1,0 +1,10 @@
+{
+  "summary": "Break down the hooks now uses Sonnet and can search the web as well as fetch pages.",
+  "ops": [
+    {
+      "op": "updateNode",
+      "key": "break_down_the_hooks",
+      "config": { "model": { "model": "sonnet" }, "tools": ["web_fetch", "web_search"] }
+    }
+  ]
+}
