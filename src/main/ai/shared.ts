@@ -57,6 +57,14 @@ export function parseJsonAnswer(text: string): { ok: true; value: unknown } | { 
 
 /** Short one-line summary of a tool result for the run log. */
 export function summarize(content: unknown, max = 200): string {
+  // MCP results look like { content: [{ type: 'text', text }] }.
+  if (
+    content &&
+    typeof content === 'object' &&
+    !Array.isArray(content) &&
+    Array.isArray((content as { content?: unknown }).content)
+  )
+    return summarize((content as { content: unknown }).content, max)
   let s: string
   if (typeof content === 'string') s = content
   else if (Array.isArray(content))
@@ -74,4 +82,20 @@ export function summarize(content: unknown, max = 200): string {
 export function composePrompt(system: string | undefined, prompt: string): string {
   if (!system?.trim()) return prompt
   return `<instructions>\n${system.trim()}\n</instructions>\n\n${prompt}`
+}
+
+/**
+ * Tool names that the Anthropic API and MCP clients accept (^[a-zA-Z0-9_-]+$,
+ * short enough to fit behind a prefix like "mcp__flowboard__"). Our ids can
+ * hold ':' (MCP tools). Returns name -> our tool id, without clashes.
+ */
+export function toolNames(ids: string[], maxLength = 60): Map<string, string> {
+  const byName = new Map<string, string>()
+  for (const id of ids) {
+    const base = id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, maxLength - 3) || 'tool'
+    let name = base
+    for (let i = 2; byName.has(name); i++) name = `${base}_${i}`
+    byName.set(name, id)
+  }
+  return byName
 }
