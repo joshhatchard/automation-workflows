@@ -162,6 +162,32 @@ export function ProvidersPage() {
               </Button>
             </form>
           )}
+          {settings && (
+            <label
+              className={cn(
+                'mt-3 flex items-start gap-2 border-t border-border pt-3 text-fg',
+                !settings.anthropicKeySet && 'opacity-50'
+              )}
+            >
+              <input
+                type="checkbox"
+                className="mt-0.5 accent-[var(--accent)]"
+                checked={!!settings.fallbackToApiKey}
+                disabled={!settings.anthropicKeySet && !settings.fallbackToApiKey}
+                onChange={(e) => void update({ fallbackToApiKey: e.target.checked || undefined })}
+              />
+              <span>
+                <span className="block">
+                  When my Claude Code or Codex plan runs out, use my API key
+                </span>
+                <span className="block text-[11px] text-fg-3">
+                  {settings.anthropicKeySet
+                    ? 'The step runs again on your API key and costs money. You’ll see a note in the step when it happens.'
+                    : 'Save an API key above to turn this on. It costs money when it’s used.'}
+                </span>
+              </span>
+            </label>
+          )}
         </Card>
       </Section>
 
