@@ -30,7 +30,8 @@ const base = {
   position: xy,
   size: z.object({ width: z.number(), height: z.number() }).optional(),
   color: z.string().optional(),
-  disabled: z.boolean().optional()
+  disabled: z.boolean().optional(),
+  continueOnError: z.boolean().optional()
 }
 
 export const triggerConfigSchema = z.discriminatedUnion('type', [

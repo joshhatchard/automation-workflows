@@ -26,3 +26,11 @@ describe('templates', () => {
     expect(t.build().id).not.toBe(t.build().id)
   })
 })
+
+describe('reels template', () => {
+  it('lets the run carry on when optional tool steps fail', () => {
+    const wf = TEMPLATES.find((t) => t.id === 'reels-pipeline')!.build()
+    for (const n of wf.nodes.filter((x) => x.kind === 'tool'))
+      expect(n.continueOnError, n.label).toBe(true)
+  })
+})
