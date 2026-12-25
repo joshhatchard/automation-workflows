@@ -12,8 +12,14 @@ vi.mock('@/lib/api', () => ({
   }
 }))
 
-const { cleanPath, previewSchedule, webhookUrl, ScheduleFields, TriggerSettingsPanel } =
-  await import('./index')
+const {
+  cleanPath,
+  previewSchedule,
+  webhookUrl,
+  ScheduleFields,
+  TriggerSettingsPanel,
+  TriggerSettingsSection
+} = await import('./index')
 const { useWorkflowStore } = await import('@/store/workflow-store')
 const { TriggerSetup } = await import('@/inspector/setup/TriggerSetup')
 
@@ -139,5 +145,20 @@ describe('TriggerSetup', () => {
       fireEvent.click(screen.getByRole('radio', { name: /When you press Run/ }))
     })
     expect(startNode().config).toEqual({ type: 'manual', inputs: [] })
+  })
+})
+
+describe('TriggerSettingsSection', () => {
+  it('shows on the Settings page and saves the background switch', async () => {
+    render(<TriggerSettingsSection />)
+    await waitFor(() => expect(screen.getByText('Schedules and webhooks')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/No workflow runs on its own yet/)).toBeTruthy())
+    const box = screen.getByLabelText(/Keep running in the background/) as HTMLInputElement
+    await waitFor(() => expect(box.disabled).toBe(false))
+    expect(box.checked).toBe(true)
+    await act(async () => {
+      fireEvent.click(box)
+    })
+    expect((await mock.api.triggers.getSettings()).keepRunningInBackground).toBe(false)
   })
 })

@@ -4,6 +4,7 @@ import type { AiSettings, ProviderId, ProviderStatus } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { TriggerSettingsSection } from '@/triggers'
 import { Card, Chip, Field, Notice, Page, Section, TextInput, errorText } from './ui'
 
 const BLURB: Record<ProviderId, string> = {
@@ -219,6 +220,7 @@ export function ProvidersPage() {
           </Card>
         </Section>
       )}
+      <TriggerSettingsSection />
     </Page>
   )
 }

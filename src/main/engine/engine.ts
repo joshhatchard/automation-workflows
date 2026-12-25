@@ -445,6 +445,14 @@ export class DagRunEngine implements RunEngine {
         changed = true
       }
       if (changed) await this.deps.runs.save(run)
+      // Steps paused by a used-up plan try again by themselves at the reset time.
+      const paused = Object.values(run.nodes).filter(
+        (st) => st.status === 'waiting_input' && st.resumeAt
+      )
+      if (run.status === 'waiting' && paused.length) {
+        const live = await this.load(run.id)
+        if (live) for (const st of paused) this.armResume(live, st.nodeId)
+      }
     }
   }
 
@@ -842,23 +850,28 @@ export class DagRunEngine implements RunEngine {
     })
     this.emit({ type: 'node.waiting_input', runId, nodeId: node.id, request: st.humanRequest })
     if (at && !Number.isNaN(at.getTime())) {
-      const ms = at.getTime() - Date.now()
-      if (ms > 0 && ms < 2 ** 31 - 1) {
-        live.resumeTimers ??= new Map()
-        clearTimeout(live.resumeTimers.get(node.id))
-        live.resumeTimers.set(
-          node.id,
-          setTimeout(() => {
-            live.resumeTimers?.delete(node.id)
-            if (
-              this.live.get(runId) === live &&
-              live.run.nodes[node.id]?.status === 'waiting_input'
-            )
-              void this.resumePaused(live, node.id, 'Trying again now that the plan has reset.')
-          }, ms + this.resumeGraceMs)
-        )
-      }
+      st.resumeAt = at.toISOString()
+      this.armResume(live, node.id)
     }
+  }
+
+  /** Try a plan-limited step again at its saved reset time (soon, if that time has passed). */
+  private armResume(live: LiveRun, nodeId: NodeId): void {
+    const runId = live.run.id
+    const at = Date.parse(live.run.nodes[nodeId]?.resumeAt ?? '')
+    if (Number.isNaN(at)) return
+    const ms = Math.max(at - Date.now(), 0) + this.resumeGraceMs
+    if (ms >= 2 ** 31 - 1) return // more than ~24 days away: Continue still works
+    live.resumeTimers ??= new Map()
+    clearTimeout(live.resumeTimers.get(nodeId))
+    live.resumeTimers.set(
+      nodeId,
+      setTimeout(() => {
+        live.resumeTimers?.delete(nodeId)
+        if (this.live.get(runId) === live && live.run.nodes[nodeId]?.status === 'waiting_input')
+          void this.resumePaused(live, nodeId, 'Trying again now that the plan has reset.')
+      }, ms)
+    )
   }
 
   /** Re-run a step that a plan limit paused. */
