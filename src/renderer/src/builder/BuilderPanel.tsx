@@ -286,7 +286,7 @@ function ProposalCard({
             </span>
           </li>
         ))}
-        {proposal.newSkills.map((k) => (
+        {(proposal.newSkills ?? []).map((k) => (
           <li key={`skill:${k.id}`} className="flex items-start gap-1.5">
             <span
               className={cn(
@@ -302,7 +302,7 @@ function ProposalCard({
             </span>
           </li>
         ))}
-        {proposal.newTools.map((t) => (
+        {(proposal.newTools ?? []).map((t) => (
           <li key={`tool:${t.id}`} className="space-y-0.5" data-testid="builder-new-tool">
             <div className="flex items-start gap-1.5">
               <span
@@ -341,7 +341,7 @@ function ProposalCard({
       <div className="flex gap-1.5">
         <Button variant="ai" className="flex-1" onClick={onApply}>
           <Check size={13} />{' '}
-          {proposal.newSkills.length || proposal.newTools.length ? 'Save and apply' : 'Apply'}
+          {proposal.newSkills?.length || proposal.newTools?.length ? 'Save and apply' : 'Apply'}
         </Button>
         <Button variant="ghost" onClick={onDiscard}>
           <X size={13} /> Discard

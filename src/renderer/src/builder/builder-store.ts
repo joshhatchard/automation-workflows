@@ -35,8 +35,8 @@ export interface Proposal {
   /** Everything asked so far for this proposal (follow-ups refine it). */
   prompt: string
   /** New skills and custom tools the change uses; saved on Apply, before the workflow. */
-  newSkills: Skill[]
-  newTools: CustomToolSpec[]
+  newSkills?: Skill[]
+  newTools?: CustomToolSpec[]
 }
 
 interface BuilderState {
@@ -227,11 +227,13 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
       }))
       return
     }
-    if (p.newSkills.length || p.newTools.length) {
+    const newSkills = p.newSkills ?? []
+    const newTools = p.newTools ?? []
+    if (newSkills.length || newTools.length) {
       set({ busy: true })
       try {
-        for (const skill of p.newSkills) await api.skills.save(skill)
-        for (const tool of p.newTools) await api.tools.saveCustom(tool)
+        for (const skill of newSkills) await api.skills.save(skill)
+        for (const tool of newTools) await api.tools.saveCustom(tool)
       } catch (e) {
         set((s) => ({
           busy: false,
@@ -271,8 +273,8 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
     )
     if (p.diff.added.length) wfStore.select(p.diff.added)
     const saved = [
-      ...p.newSkills.map((k) => `the skill “${k.name}”`),
-      ...p.newTools.map((t) => `the tool “${t.name}”`)
+      ...newSkills.map((k) => `the skill “${k.name}”`),
+      ...newTools.map((t) => `the tool “${t.name}”`)
     ]
     const text = saved.length ? `Applied, and saved ${saved.join(' and ')}.` : 'Applied.'
     set((s) => ({ proposal: null, messages: [...s.messages, msg('system', text)] }))
