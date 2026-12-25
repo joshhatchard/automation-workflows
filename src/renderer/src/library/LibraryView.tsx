@@ -49,6 +49,15 @@ export function LibraryView() {
   const [filter, setFilter] = useState<LibraryFilter>({ group: 'all' })
   const [runs, setRuns] = useState<RunSummary[]>([])
   const [openId, setOpenId] = useState<string | null>(null)
+  const focus = useUiStore((s) => s.libraryFocus)
+
+  // Another screen sent us here for one workflow or run: show just that, once.
+  useEffect(() => {
+    if (!focus) return
+    setFilter({ group: 'all', workflowId: focus.workflowId, runId: focus.runId })
+    setOpenId(null)
+    useUiStore.getState().clearLibraryFocus()
+  }, [focus])
 
   useEffect(() => {
     void refreshList()
