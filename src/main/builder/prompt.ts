@@ -78,6 +78,9 @@ Reply with JSON only: { "summary": string, "ops": Op[] }. Ops run in order:
 - End with an output step (or agent saveAs) for anything worth keeping as a file.
 - Only use the tools and skills listed above, by id. Prefer tools that are available.
 - When editing, change only what the request needs and keep everything else as it is. Don't remove steps unless asked.
+- In updateNode, config fields you send replace the old ones. Lists (tools, skills, fields, inputs) are replaced whole, so to add one, send the existing items plus the new one.
+- Models: a bare name such as "sonnet", "opus" or "haiku" is fine for claude-code and anthropic ("gpt-5-codex" style names for codex). Leave the provider as it is unless the user asks to switch.
+- When the request says it's about a selected step, change only that step (by its key) unless the user clearly asks for more. Requests like "this step" or "it" mean the selected step.
 - The summary is one or two short, plain sentences to the user saying what you changed, like "Added a caption writer after Hook finder that writes 3 captions." No jargon.`
 }
 

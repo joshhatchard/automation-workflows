@@ -6,6 +6,7 @@ import type {
   ProviderStatus
 } from './ai'
 import type { Artifact, ArtifactQuery } from './artifact'
+import type { VersionId, WorkflowVersion, WorkflowVersionSummary } from './history'
 import type { ArtifactId, McpServerId, NodeId, RunId, SkillId, ToolId, WorkflowId } from './ids'
 import type { Run, RunEvent, RunSummary, StartRunOptions } from './run'
 import type {
@@ -23,6 +24,14 @@ export interface TemplateInfo {
   name: string
   description: string
   icon?: string
+  /** Gallery grouping, e.g. "Content", "Research". */
+  category?: string
+  /** Steps that run (notes left out). */
+  stepCount?: number
+  /** Built-in tool ids the template uses. */
+  tools?: string[]
+  /** True when a step pauses for you. */
+  hasHumanStep?: boolean
 }
 
 /**
@@ -87,10 +96,24 @@ export interface AppApi {
     /** Models to offer in the inspector's dropdown for this provider. */
     models(id: ProviderId): Promise<ModelOption[]>
   }
+  versions: {
+    /** Newest first. */
+    list(workflowId: WorkflowId): Promise<WorkflowVersionSummary[]>
+    get(workflowId: WorkflowId, versionId: VersionId): Promise<WorkflowVersion | null>
+    /** Save the workflow as it is now as a named version. */
+    save(workflowId: WorkflowId, label?: string): Promise<WorkflowVersionSummary>
+    /** Make an older version the current workflow (saved as a new "restore" version). */
+    restore(workflowId: WorkflowId, versionId: VersionId): Promise<Workflow>
+  }
   app: {
     version(): Promise<string>
     dataDir(): Promise<string>
     openExternal(url: string): Promise<void>
+    /**
+     * Dock / taskbar badge: how many runs are waiting for the user. 0 clears it.
+     * macOS and Linux show the number; Windows flashes the taskbar button instead.
+     */
+    setBadge(count: number): Promise<void>
   }
 }
 
@@ -127,5 +150,6 @@ export const API_CHANNELS = {
     'testProvider',
     'models'
   ],
-  app: ['version', 'dataDir', 'openExternal']
+  versions: ['list', 'get', 'save', 'restore'],
+  app: ['version', 'dataDir', 'openExternal', 'setBadge']
 } as const satisfies { [G in ApiGroup]: readonly Exclude<keyof AppApi[G], 'onEvent'>[] }
