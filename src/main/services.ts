@@ -10,6 +10,7 @@ import type {
   ArtifactQuery,
   ArtifactRef,
   BuildWorkflowRequest,
+  BuildWorkflowResult,
   CustomToolSpec,
   McpServerConfig,
   McpServerStatus,
@@ -31,6 +32,7 @@ import type {
   ToolHandler,
   ToolId,
   ToolResult,
+  ToolTestResult,
   VersionId,
   VersionReason,
   Workflow,
@@ -121,7 +123,7 @@ export interface ProviderRegistry {
 
 // ---------- AI workflow builder (src/main/builder) ----------
 export interface WorkflowBuilder {
-  build(req: BuildWorkflowRequest, base?: Workflow): Promise<{ workflow: Workflow; notes: string }>
+  build(req: BuildWorkflowRequest, base?: Workflow): Promise<BuildWorkflowResult>
 }
 
 // ---------- tools (src/main/tools) ----------
@@ -130,7 +132,12 @@ export interface ToolRegistry {
   get(id: ToolId): Promise<ToolHandler | undefined>
   execute(id: ToolId, input: unknown, ctx: ToolContext): Promise<ToolResult>
   saveCustom(spec: CustomToolSpec): Promise<ToolDefinition>
+  getCustom(id: ToolId): Promise<CustomToolSpec | null>
   deleteCustom(id: ToolId): Promise<void>
+  /** Run a tool once outside any workflow, in a scratch folder. */
+  test(id: ToolId, input: Record<string, unknown>): Promise<ToolTestResult>
+  /** Detect optional binaries again and return the updated list. */
+  rescan(): Promise<ToolDefinition[]>
   mcpServers(): Promise<{ config: McpServerConfig; status: McpServerStatus }[]>
   saveMcpServer(config: McpServerConfig): Promise<McpServerStatus>
   deleteMcpServer(id: string): Promise<void>

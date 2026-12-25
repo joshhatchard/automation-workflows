@@ -15,6 +15,8 @@ import { BRIDGE_SERVER_NAME, type BridgeSession, type ToolBridge } from '../brid
 import { childEnv, findBinary } from '../cli/find-binary'
 import { runToEnd, spawnProcess, stderrTail, type Spawner } from '../cli/process'
 import { CLAUDE_CODE_TOOL_MAP, parseJsonAnswer, partitionTools, summarize } from '../shared'
+import { classifyLimit, friendlyTime, parseResetTime } from '../limits'
+import { skillsInstruction, stageSkills } from '../skills'
 
 /**
  * Runs the user's own installed Claude Code CLI in print mode:
@@ -73,8 +75,17 @@ export function bridgeMcpConfig(session: Pick<BridgeSession, 'url' | 'token'>): 
   })
 }
 
-export function buildClaudeArgs(req: AiRequest, extra: { mcpConfigPath?: string } = {}): string[] {
-  const { native } = partitionTools(req.tools, CLAUDE_CODE_TOOL_MAP)
+export function buildClaudeArgs(
+  req: AiRequest,
+  extra: {
+    mcpConfigPath?: string
+    /** Folder whose .claude/skills holds this step's skills (see stageSkills). */
+    skillsRoot?: string
+    skills?: { name: string; slug: string }[]
+  } = {}
+): string[] {
+  const { native: mapped } = partitionTools(req.tools, CLAUDE_CODE_TOOL_MAP)
+  const native = extra.skillsRoot ? [...mapped, 'Skill'] : mapped
   const allowed = extra.mcpConfigPath ? [...native, `mcp__${BRIDGE_SERVER_NAME}`] : native
   const args = [
     '-p',
@@ -97,17 +108,19 @@ export function buildClaudeArgs(req: AiRequest, extra: { mcpConfigPath?: string 
   ]
   if (allowed.length) args.push('--allowedTools', allowed.join(','))
   if (extra.mcpConfigPath) args.push('--mcp-config', extra.mcpConfigPath)
+  if (extra.skillsRoot) args.push('--add-dir', extra.skillsRoot)
   if (req.model) args.push('--model', req.model)
   if (req.maxTurns && req.maxTurns > 0) args.push('--max-turns', String(req.maxTurns))
-  const system = systemFor(req)
+  const system = systemFor(req, extra.skills)
   if (system) args.push('--append-system-prompt', system)
   if (req.outputFormat === 'json' && req.jsonSchema)
     args.push('--json-schema', JSON.stringify(req.jsonSchema))
   return args
 }
 
-function systemFor(req: AiRequest): string | undefined {
+function systemFor(req: AiRequest, staged?: { name: string; slug: string }[]): string | undefined {
   const parts = [req.system?.trim()].filter(Boolean) as string[]
+  if (staged?.length) parts.push(skillsInstruction(staged))
   if (req.outputFormat === 'json' && !req.jsonSchema)
     parts.push('Reply with valid JSON only: no prose and no code fences.')
   return parts.length ? parts.join('\n\n') : undefined
@@ -121,6 +134,7 @@ export class ClaudeStreamParser {
   private text = ''
   private result: Json | null = null
   private readonly toolCalls = new Map<string, string>()
+  private resetsAt: string | undefined
 
   constructor(
     private readonly req: Pick<AiRequest, 'outputFormat' | 'jsonSchema'>,
@@ -156,6 +170,14 @@ export class ClaudeStreamParser {
         return this.onUser(msg.message as Json | undefined)
       case 'result':
         this.result = msg
+        return []
+      case 'system':
+        // Waiting out a plan limit: remember when it resets for the error message.
+        if (msg.subtype === 'api_retry') {
+          const limit = msg.usage_limit as Json | undefined
+          if (typeof limit?.resets_at === 'number')
+            this.resetsAt = new Date(limit.resets_at * 1000).toISOString()
+        }
         return []
       default:
         return []
@@ -225,18 +247,21 @@ export class ClaudeStreamParser {
   finish(info: { code: number | null; aborted: boolean; stderr: string }): AiEvent[] {
     const r = this.result
     if (!r) {
-      if (info.aborted) return [{ type: 'error', message: 'Cancelled' }]
+      if (info.aborted) return [{ type: 'error', message: 'Cancelled', code: 'cancelled' }]
       const tail = stderrTail(info.stderr)
+      const limit = tail ? claudeLimitError(tail, this.resetsAt) : null
+      if (limit) return [limit]
       return [
         {
           type: 'error',
+          code: 'other',
           message: `Claude Code stopped without an answer (exit code ${info.code ?? 'unknown'})${tail ? `: ${tail}` : '.'}`
         }
       ]
     }
     const resultText = typeof r.result === 'string' ? r.result : ''
     if (r.is_error || r.subtype !== 'success') {
-      return [{ type: 'error', message: explainClaudeError(r, resultText) }]
+      return [explainClaudeError(r, resultText, this.resetsAt)]
     }
     const usage = usageFrom(r)
     const text = resultText || this.text
@@ -273,18 +298,47 @@ function usageFrom(r: Json): { inputTokens?: number; outputTokens?: number; cost
   }
 }
 
-export function explainClaudeError(r: Json, text: string): string {
+type ErrorEvent = Extract<AiEvent, { type: 'error' }>
+
+/** A plan-limit or rate-limit error in plain words, or null if the text isn't one. */
+export function claudeLimitError(text: string, resetsAt?: string): ErrorEvent | null {
+  const code = classifyLimit(text)
+  if (!code) return null
+  if (code === 'rate_limit')
+    return {
+      type: 'error',
+      code,
+      message:
+        'Claude is busy or limiting requests right now. Try this step again in a few minutes.'
+    }
+  const retryAt = resetsAt ?? parseResetTime(text)
+  const when = retryAt ? ` It resets at ${friendlyTime(retryAt)}.` : ''
+  return {
+    type: 'error',
+    code,
+    ...(retryAt ? { retryAt } : {}),
+    message: `Claude Code has used up your plan’s limit (“${text.trim()}”).${when} You can carry on after that, or turn on using your API key when a plan runs out in Settings.`
+  }
+}
+
+export function explainClaudeError(r: Json, text: string, resetsAt?: string): ErrorEvent {
   if (/not logged in|\/login|isn.t signed in|invalid api key|authentication/i.test(text))
-    return NOT_SIGNED_IN
+    return { type: 'error', code: 'not_signed_in', message: NOT_SIGNED_IN }
+  const limit = claudeLimitError(text, resetsAt)
+  if (limit) return limit
+  if (r.api_error_status === 429) return claudeLimitError('429', resetsAt) as ErrorEvent
+  const other = (message: string): ErrorEvent => ({ type: 'error', code: 'other', message })
   switch (r.subtype) {
     case 'error_max_turns':
-      return 'Claude Code stopped after reaching this step’s turn limit. Raise “Max turns” and run it again.'
+      return other(
+        'Claude Code stopped after reaching this step’s turn limit. Raise “Max turns” and run it again.'
+      )
     case 'error_max_structured_output_retries':
-      return 'Claude Code couldn’t produce an answer that matches the JSON schema.'
+      return other('Claude Code couldn’t produce an answer that matches the JSON schema.')
     case 'error_max_budget_usd':
-      return 'Claude Code stopped at its spending limit.'
+      return other('Claude Code stopped at its spending limit.')
   }
-  return text ? `Claude Code: ${text}` : 'Claude Code reported an error.'
+  return other(text ? `Claude Code: ${text}` : 'Claude Code reported an error.')
 }
 
 export class ClaudeCodeProvider implements AiProvider {
@@ -374,7 +428,7 @@ export class ClaudeCodeProvider implements AiProvider {
       const r = JSON.parse(line) as Json
       const text = typeof r.result === 'string' ? r.result : ''
       if (r.is_error || r.subtype !== 'success')
-        return { ok: false, message: explainClaudeError(r, text) }
+        return { ok: false, message: explainClaudeError(r, text).message }
       return { ok: true, message: 'Claude Code is connected and answered.' }
     } catch (e) {
       return { ok: false, message: `Claude Code test failed: ${(e as Error).message}` }
@@ -405,7 +459,13 @@ export class ClaudeCodeProvider implements AiProvider {
         mcpConfigPath = join(scratch, 'mcp.json')
         await writeFile(mcpConfigPath, bridgeMcpConfig(session), { mode: 0o600 })
       }
-      const child = this.spawner(bin, buildClaudeArgs(req, { mcpConfigPath }), {
+      let skillsRoot: string | undefined
+      let skills: { name: string; slug: string }[] | undefined
+      if (req.skills?.length) {
+        skillsRoot = join(scratch, 'skills')
+        skills = await stageSkills(req.skills, skillsRoot)
+      }
+      const child = this.spawner(bin, buildClaudeArgs(req, { mcpConfigPath, skillsRoot, skills }), {
         cwd: req.cwd ?? scratch,
         env: childEnv(bin),
         stdin: req.prompt,
