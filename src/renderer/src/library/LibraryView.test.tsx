@@ -161,6 +161,23 @@ describe('LibraryView', () => {
     await waitFor(() => expect(cards()).toHaveLength(4), { timeout: 2000 })
   })
 
+  it('opens filtered to the workflow and run another screen asked for', async () => {
+    store.push(art('image', { name: 'other-run.png', runId: 'run2' }))
+    useUiStore.getState().openLibrary({ workflowId: wf.id, runId: 'run1' })
+    render(<LibraryView />)
+    await waitFor(() => expect(cards()).toHaveLength(2))
+    expect(
+      cards()
+        .map((c) => c.getAttribute('aria-label'))
+        .sort()
+    ).toEqual(['reel.mp4', 'script.md'])
+    expect(useUiStore.getState().libraryFocus).toBeNull()
+    expect((screen.getByLabelText('Workflow') as HTMLSelectElement).value).toBe(wf.id)
+    await waitFor(() =>
+      expect((screen.getByLabelText('Run') as HTMLSelectElement).value).toBe('run1')
+    )
+  })
+
   it('says when there is nothing yet', async () => {
     store = []
     render(<LibraryView />)
