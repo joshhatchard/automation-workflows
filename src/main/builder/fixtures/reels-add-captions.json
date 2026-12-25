@@ -1,0 +1,18 @@
+{
+  "summary": "Added a caption writer after Write scripts that writes 3 captions per script, and included them in the saved content pack.",
+  "ops": [
+    {
+      "op": "addNode",
+      "kind": "agent",
+      "key": "write_captions",
+      "label": "Write captions",
+      "after": "write_scripts",
+      "config": {
+        "instructions": "For each script, write 3 Instagram captions under 150 characters with one call to action and up to 3 hashtags.",
+        "inputTemplate": "{{steps.write_scripts.text}}",
+        "outputFormat": "markdown"
+      }
+    },
+    { "op": "connect", "from": "write_captions", "to": "save_content_pack" }
+  ]
+}

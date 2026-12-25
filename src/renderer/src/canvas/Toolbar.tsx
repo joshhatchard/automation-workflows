@@ -1,0 +1,150 @@
+import { useViewport } from '@xyflow/react'
+import {
+  Hand,
+  Maximize,
+  Minus,
+  MousePointer2,
+  Network,
+  Plus,
+  Redo2,
+  SquarePlus,
+  StickyNote,
+  Undo2,
+  type LucideIcon
+} from 'lucide-react'
+import type { ReactNode } from 'react'
+import { cn } from '@/lib/utils'
+import type { CanvasActions } from './actions'
+import { useCanvasStore } from './canvas-store'
+import { useHistoryStore } from './history'
+import { IS_MAC } from './shortcuts'
+
+const mod = IS_MAC ? '⌘' : 'Ctrl+'
+
+function ToolButton({
+  icon: Icon,
+  label,
+  hint,
+  active,
+  disabled,
+  onClick
+}: {
+  icon: LucideIcon
+  label: string
+  hint?: string
+  active?: boolean
+  disabled?: boolean
+  onClick(): void
+}) {
+  return (
+    <button
+      type="button"
+      title={hint ? `${label} (${hint})` : label}
+      aria-label={label}
+      aria-pressed={active}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        'grid h-8 w-8 place-items-center rounded-md text-fg-2 transition-colors hover:bg-panel-2 hover:text-fg disabled:pointer-events-none disabled:opacity-40',
+        active && 'bg-accent text-white hover:bg-accent hover:text-white'
+      )}
+    >
+      <Icon size={16} />
+    </button>
+  )
+}
+
+function Pill({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div
+      className={cn(
+        'pointer-events-auto flex items-center gap-0.5 rounded-xl border border-border bg-panel p-1 shadow-lg',
+        className
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
+const Divider = () => <span className="mx-0.5 h-5 w-px bg-border" />
+
+/** Bottom-centre tool pill: Select, Hand, Add step, Note. */
+export function ToolPill({ actions }: { actions: CanvasActions }) {
+  const tool = useCanvasStore((s) => s.tool)
+  const setTool = useCanvasStore((s) => s.setTool)
+  return (
+    <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2">
+      <Pill>
+        <ToolButton
+          icon={MousePointer2}
+          label="Select"
+          hint="V"
+          active={tool === 'select'}
+          onClick={() => setTool('select')}
+        />
+        <ToolButton
+          icon={Hand}
+          label="Hand"
+          hint="H, or hold Space"
+          active={tool === 'hand'}
+          onClick={() => setTool('hand')}
+        />
+        <Divider />
+        <ToolButton
+          icon={SquarePlus}
+          label="Add step"
+          hint="A, or double-click the canvas"
+          onClick={actions.openAddMenuAtCenter}
+        />
+        <ToolButton
+          icon={StickyNote}
+          label="Note"
+          hint="N"
+          onClick={() => actions.addAtCenter('note')}
+        />
+      </Pill>
+    </div>
+  )
+}
+
+/** Bottom-left: undo/redo, tidy up, zoom out / level / in, fit. */
+export function ViewControls({ actions }: { actions: CanvasActions }) {
+  const { zoom } = useViewport()
+  const canUndo = useHistoryStore((s) => s.canUndo)
+  const canRedo = useHistoryStore((s) => s.canRedo)
+  return (
+    <div className="pointer-events-none absolute bottom-3 left-3 z-10">
+      <Pill>
+        <ToolButton
+          icon={Undo2}
+          label="Undo"
+          hint={`${mod}Z`}
+          disabled={!canUndo}
+          onClick={actions.undo}
+        />
+        <ToolButton
+          icon={Redo2}
+          label="Redo"
+          hint={`${mod}Shift+Z`}
+          disabled={!canRedo}
+          onClick={actions.redo}
+        />
+        <Divider />
+        <ToolButton icon={Network} label="Tidy up" hint="Shift+T" onClick={actions.tidy} />
+        <Divider />
+        <ToolButton icon={Minus} label="Zoom out" hint={`${mod}-`} onClick={actions.zoomOut} />
+        <button
+          type="button"
+          title={`Zoom to 100% (${mod}0)`}
+          onClick={actions.zoomTo100}
+          className="h-8 w-12 rounded-md text-[11px] tabular-nums text-fg-2 hover:bg-panel-2 hover:text-fg"
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+        <ToolButton icon={Plus} label="Zoom in" hint={`${mod}+`} onClick={actions.zoomIn} />
+        <ToolButton icon={Maximize} label="Zoom to fit" hint="Shift+1" onClick={actions.fit} />
+      </Pill>
+    </div>
+  )
+}
