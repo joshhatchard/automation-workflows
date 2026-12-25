@@ -76,7 +76,6 @@ export function createApiHandlers(s: Services, shell: ShellHooks): ApiHandlers {
       delete: async (id) => {
         await s.workflows.delete(id)
         await s.versions.deleteForWorkflow(id)
-        await s.triggers.delete(id)
       },
       exportJson: async (id) => {
         const wf = await s.workflows.get(id)
@@ -199,13 +198,6 @@ export function createApiHandlers(s: Services, shell: ShellHooks): ApiHandlers {
         })
         await snapshot(saved, { reason: 'restore', restoredFrom: versionId, force: true })
         return saved
-      }
-    },
-    triggers: {
-      get: (workflowId) => s.triggers.get(workflowId),
-      save: async (t) => {
-        if (!(await s.workflows.get(t.workflowId))) throw new Error('Workflow not found')
-        return s.triggers.save(t)
       }
     },
     app: {

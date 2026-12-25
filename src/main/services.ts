@@ -34,7 +34,6 @@ import type {
   Workflow,
   WorkflowId,
   WorkflowSummary,
-  WorkflowTriggers,
   WorkflowVersion,
   WorkflowVersionSummary
 } from '@shared/types'
@@ -96,15 +95,6 @@ export interface VersionStore {
   list(workflowId: WorkflowId): Promise<WorkflowVersionSummary[]>
   get(workflowId: WorkflowId, versionId: VersionId): Promise<WorkflowVersion | null>
   deleteForWorkflow(workflowId: WorkflowId): Promise<void>
-}
-
-export interface TriggerStore {
-  /** Empty settings when none are saved. */
-  get(workflowId: WorkflowId): Promise<WorkflowTriggers>
-  save(triggers: WorkflowTriggers): Promise<WorkflowTriggers>
-  /** Every workflow's triggers, for the future scheduler and webhook server. */
-  listAll(): Promise<WorkflowTriggers[]>
-  delete(workflowId: WorkflowId): Promise<void>
 }
 
 export interface KeyValueStore<T> {
@@ -182,7 +172,6 @@ export interface Services {
   runs: RunStore
   artifacts: ArtifactStore
   versions: VersionStore
-  triggers: TriggerStore
   providers: ProviderRegistry
   builder: WorkflowBuilder
   tools: ToolRegistry

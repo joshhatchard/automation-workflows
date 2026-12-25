@@ -115,15 +115,6 @@ export function createMockApi(
       save: nope,
       restore: nope
     },
-    triggers: {
-      get: async (workflowId) => ({
-        workflowId,
-        schedules: [],
-        webhooks: [],
-        updatedAt: new Date(0).toISOString()
-      }),
-      save: async (t) => t
-    },
     app: {
       version: async () => '0.0.0-test',
       dataDir: async () => '/tmp/flowboard',

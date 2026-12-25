@@ -8,7 +8,6 @@ import {
   FsArtifactStore,
   JsonRunStore,
   JsonSettingsStore,
-  JsonTriggerStore,
   JsonVersionStore,
   JsonWorkflowStore
 } from './storage'
@@ -34,7 +33,6 @@ export function createServices(root: string, secrets: SecretBox): AppServices {
   const runs = new JsonRunStore(p.runs)
   const artifacts = new FsArtifactStore(p.artifacts)
   const versions = new JsonVersionStore(p.versions)
-  const triggers = new JsonTriggerStore(p.triggers)
   const settings = new JsonSettingsStore<AiSettings>(
     join(p.settings, 'ai.json'),
     DEFAULT_AI_SETTINGS
@@ -50,7 +48,6 @@ export function createServices(root: string, secrets: SecretBox): AppServices {
     runs,
     artifacts,
     versions,
-    triggers,
     providers,
     builder,
     tools,

@@ -6,7 +6,7 @@ import { createNode } from '@shared/factory'
 import { createApiHandlers } from './api-handlers'
 import { createServices } from './create-services'
 
-/** History and trigger settings through the same handlers IPC uses. */
+/** History through the same handlers IPC uses. */
 const dirs: string[] = []
 afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
@@ -50,22 +50,12 @@ describe('version history wiring', () => {
     await expect(api.versions.restore(wf.id, 'gone')).rejects.toThrow(/no longer kept/)
   })
 
-  it('removes history and triggers with the workflow', async () => {
+  it('removes history with the workflow', async () => {
     const { api } = setup()
     const wf = await api.workflows.create({})
-    await api.triggers.save({
-      workflowId: wf.id,
-      schedules: [{ id: '', enabled: true, cron: '0 9 * * 1', createdAt: '' }],
-      webhooks: [],
-      updatedAt: ''
-    })
-    expect((await api.triggers.get(wf.id)).schedules).toHaveLength(1)
+    expect(await api.versions.list(wf.id)).toHaveLength(1)
     await api.workflows.delete(wf.id)
     expect(await api.versions.list(wf.id)).toEqual([])
-    expect((await api.triggers.get(wf.id)).schedules).toEqual([])
-    await expect(
-      api.triggers.save({ workflowId: wf.id, schedules: [], webhooks: [], updatedAt: '' })
-    ).rejects.toThrow(/not found/)
   })
 
   it('describes templates for the gallery', async () => {

@@ -10,7 +10,6 @@ import type {
   Skill,
   ToolDefinition
 } from './tools'
-import type { WorkflowTriggers } from './triggers'
 import type { Workflow, WorkflowSummary } from './workflow'
 
 /** Template info for the "New workflow" picker (build() stays in main/shared). */
@@ -98,11 +97,6 @@ export interface AppApi {
     /** Make an older version the current workflow (saved as a new "restore" version). */
     restore(workflowId: WorkflowId, versionId: VersionId): Promise<Workflow>
   }
-  triggers: {
-    get(workflowId: WorkflowId): Promise<WorkflowTriggers>
-    /** Validates (cron, unique webhook paths), fills ids and secrets. Not run yet. */
-    save(triggers: WorkflowTriggers): Promise<WorkflowTriggers>
-  }
   app: {
     version(): Promise<string>
     dataDir(): Promise<string>
@@ -143,6 +137,5 @@ export const API_CHANNELS = {
     'testProvider'
   ],
   versions: ['list', 'get', 'save', 'restore'],
-  triggers: ['get', 'save'],
   app: ['version', 'dataDir', 'openExternal']
 } as const satisfies { [G in ApiGroup]: readonly Exclude<keyof AppApi[G], 'onEvent'>[] }
