@@ -122,12 +122,15 @@ export function createApiHandlers(s: Services, shell: ShellHooks): ApiHandlers {
         return s.builder.build(req, base)
       },
       testProvider: async (id) => {
+        if (s.providers.test) return s.providers.test(id)
         const st = await s.providers.get(id).detect()
         return {
           ok: st.available,
           message: st.available ? (st.detail ?? 'Connected') : (st.reason ?? 'Not available')
         }
-      }
+      },
+      models: async (id) =>
+        s.providers.models ? s.providers.models(id) : [{ id: '', label: 'Default' }]
     },
     app: {
       version: async () => shell.version(),

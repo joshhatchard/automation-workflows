@@ -13,10 +13,12 @@ import type {
   CustomToolSpec,
   McpServerConfig,
   McpServerStatus,
+  ModelOption,
   NewArtifact,
   NodeId,
   ProviderId,
   ProviderStatus,
+  ProviderTestResult,
   Run,
   RunEvent,
   RunId,
@@ -83,6 +85,10 @@ export interface ProviderRegistry {
   list(): AiProvider[]
   statuses(): Promise<ProviderStatus[]>
   settings: KeyValueStore<AiSettings>
+  /** "Test connection": provider.test() when it has one, else detect(). Optional so test fakes stay small. */
+  test?(id: ProviderId): Promise<ProviderTestResult>
+  /** Models to offer for a provider ('' = its default). Optional so test fakes stay small. */
+  models?(id: ProviderId): Promise<ModelOption[]>
   /** Stored encrypted with safeStorage; null clears it. */
   setAnthropicKey(key: string | null): Promise<void>
   getAnthropicKey(): Promise<string | null>
