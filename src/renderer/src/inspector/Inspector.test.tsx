@@ -80,7 +80,7 @@ afterEach(() => cleanup())
 describe('Inspector', () => {
   it('asks for a selection, and handles several', () => {
     render(<Inspector />)
-    expect(screen.getByText('Select a step to see its setup.')).toBeTruthy()
+    expect(screen.getByText('Select a step')).toBeTruthy()
     act(() => useWorkflowStore.getState().select([wf.nodes[0]!.id, wf.nodes[1]!.id]))
     expect(screen.getByText(/2 steps selected/)).toBeTruthy()
   })
@@ -276,6 +276,6 @@ describe('Inspector', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Output/ }))
     expect(screen.getByText('Half a scr')).toBeTruthy()
     act(() => useRunStore.setState({ runs: { r: { ...base, workflowId: 'other' } } }))
-    expect(screen.getByText(/Run the workflow to see/)).toBeTruthy()
+    expect(screen.getByText('No run yet')).toBeTruthy()
   })
 })

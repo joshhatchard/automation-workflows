@@ -1,4 +1,4 @@
-import { RotateCcw } from 'lucide-react'
+import { Hourglass, LoaderCircle, Play, RotateCcw, StickyNote, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { TERMINAL_RUN_STATUSES, type WorkflowNode } from '@shared/types'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,17 @@ import { ArtifactList } from './ArtifactList'
 import { CopyButton } from './CopyButton'
 import { useNodeRun } from './use-node-run'
 
-const NO_RUN = 'Run the workflow to see what happens in this step.'
+function NoRun() {
+  return (
+    <Empty icon={Play} title="No run yet">
+      Press Run at the top to see what this step receives and makes.
+    </Empty>
+  )
+}
+
+function NotStarted() {
+  return <Empty icon={Hourglass}>This step hasn’t started yet in this run.</Empty>
+}
 
 function Block({ title, text, children }: { title: string; text?: string; children?: ReactNode }) {
   return (
@@ -25,8 +35,8 @@ const json = (v: unknown) => JSON.stringify(v, null, 2)
 /** Exactly what this step was given in the latest run. */
 export function InputTab({ node }: { node: WorkflowNode }) {
   const { run, state } = useNodeRun(node.id)
-  if (node.kind === 'note') return <Empty>Notes never run.</Empty>
-  if (!run) return <Empty>{NO_RUN}</Empty>
+  if (node.kind === 'note') return <Empty icon={StickyNote}>Notes never run.</Empty>
+  if (!run) return <NoRun />
 
   if (node.kind === 'trigger') {
     const inputs = run.triggerInputs ?? {}
@@ -36,8 +46,7 @@ export function InputTab({ node }: { node: WorkflowNode }) {
       <Empty>Nothing was entered when this run started.</Empty>
     )
   }
-  if (!state || state.status === 'idle' || state.status === 'pending')
-    return <Empty>This step hasn’t started yet in this run.</Empty>
+  if (!state || state.status === 'idle' || state.status === 'pending') return <NotStarted />
 
   const req = state.humanRequest
   const input = state.resolvedInput
@@ -82,9 +91,9 @@ export function InputTab({ node }: { node: WorkflowNode }) {
 /** What this step produced: live text while it runs, then text, data and files. */
 export function OutputTab({ node }: { node: WorkflowNode }) {
   const { run, state } = useNodeRun(node.id)
-  if (node.kind === 'note') return <Empty>Notes never run.</Empty>
-  if (!run) return <Empty>{NO_RUN}</Empty>
-  if (!state) return <Empty>This step hasn’t started yet in this run.</Empty>
+  if (node.kind === 'note') return <Empty icon={StickyNote}>Notes never run.</Empty>
+  if (!run) return <NoRun />
+  if (!state) return <NotStarted />
   const out = state.output
 
   if (!out) {
@@ -92,9 +101,14 @@ export function OutputTab({ node }: { node: WorkflowNode }) {
       return state.streamText ? (
         <Block title="Writing…" text={state.streamText} />
       ) : (
-        <Empty>Working on it…</Empty>
+        <Empty icon={LoaderCircle}>Working on it…</Empty>
       )
-    if (state.status === 'waiting_input') return <Empty>Waiting for you to fill in the form.</Empty>
+    if (state.status === 'waiting_input')
+      return (
+        <Empty icon={UserRound} title="Your turn">
+          Fill in the form to carry on.
+        </Empty>
+      )
     if (state.status === 'failed')
       return (
         <div className="p-3">
@@ -119,9 +133,9 @@ export function OutputTab({ node }: { node: WorkflowNode }) {
 /** Status, timing, cost, tool calls and log lines for this step. */
 export function LogsTab({ node }: { node: WorkflowNode }) {
   const { run, state } = useNodeRun(node.id)
-  if (node.kind === 'note') return <Empty>Notes never run.</Empty>
-  if (!run) return <Empty>{NO_RUN}</Empty>
-  if (!state) return <Empty>This step hasn’t started yet in this run.</Empty>
+  if (node.kind === 'note') return <Empty icon={StickyNote}>Notes never run.</Empty>
+  if (!run) return <NoRun />
+  if (!state) return <NotStarted />
 
   const duration = formatDuration(state.startedAt, state.finishedAt)
   const usage = formatUsage(state.usage)
