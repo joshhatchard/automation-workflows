@@ -1,7 +1,8 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { descendants, topoSort, upstreamIds, validateWorkflow } from '@shared/graph'
+import { descendants, topoSort, validateWorkflow } from '@shared/graph'
 import { newId, nowIso } from '@shared/ids'
+import { formatStats, stepStats } from '@shared/stats'
 import { renderParams, renderTemplate, type TemplateContext } from '@shared/template'
 import {
   TERMINAL_RUN_STATUSES,
@@ -39,6 +40,7 @@ import {
   triggerOutput,
   upstreamOutputs
 } from './context'
+import { evaluateCondition } from './condition'
 import { artifactKindFor, changedFiles, snapshotDir } from './files'
 import { checkJsonSchema, parseJsonAnswer } from './json'
 
@@ -48,9 +50,6 @@ export interface DagRunEngineOptions {
   /** Delay before a streaming update is written to disk. Default 250 ms. */
   saveThrottleMs?: number
 }
-
-/** StartRunOptions plus fields added by interface PRs that may not be merged yet. */
-type StartOptions = StartRunOptions & { dryRun?: boolean }
 
 interface LiveRun {
   run: Run
@@ -62,11 +61,15 @@ interface LiveRun {
   saving: Promise<void>
 }
 
+type ReadyGate = { kind: 'ready'; active: NodeId[]; error?: string }
+type Gate = { kind: 'wait' } | { kind: 'blocked' } | { kind: 'off-branch' } | ReadyGate
+
 type StepResult = { kind: 'done'; output: NodeOutput; usage?: AiUsage } | { kind: 'waiting' }
 
 class StepError extends Error {}
 
 const APP_CLOSED = 'App closed during the run.'
+const UPSTREAM_FAILED = 'Skipped because an earlier step failed.'
 
 function errorText(e: unknown): string {
   if (e instanceof Error) return e.message
@@ -120,7 +123,7 @@ export class DagRunEngine implements RunEngine {
 
   // ---------------------------------------------------------------- public API
 
-  async start(workflow: Workflow, opts: StartOptions = {}): Promise<RunId> {
+  async start(workflow: Workflow, opts: StartRunOptions = {}): Promise<RunId> {
     const snapshot = clone(workflow)
     if (opts.dryRun) {
       for (const n of snapshot.nodes) if (n.kind === 'agent') n.config.model = { provider: 'mock' }
@@ -367,16 +370,6 @@ export class DagRunEngine implements RunEngine {
     const { run } = live
     const wf = run.workflow
     const nodeOf = (id: NodeId): WorkflowNode | undefined => wf.nodes.find((n) => n.id === id)
-    const isOff = (id: NodeId): boolean => !!nodeOf(id)?.disabled
-    const blocks = (id: NodeId): boolean => {
-      const s = run.nodes[id]?.status
-      return s === 'failed' || s === 'cancelled' || (s === 'skipped' && !isOff(id))
-    }
-    const satisfied = (id: NodeId): boolean => {
-      const s = run.nodes[id]?.status
-      return s === 'succeeded' || (s === 'skipped' && isOff(id))
-    }
-
     let running = Object.values(run.nodes).filter((s) => s.status === 'running').length
     for (const id of live.order) {
       const st = run.nodes[id]
@@ -386,26 +379,90 @@ export class DagRunEngine implements RunEngine {
         this.skip(live, id, 'Turned off, so it was skipped.')
         continue
       }
-      const parents = upstreamIds(wf, id).filter((p) => run.nodes[p])
-      if (parents.some(blocks)) {
-        this.skip(live, id, 'Skipped because an earlier step failed.')
+      const gate = this.incoming(live, id)
+      if (gate.kind === 'wait') continue
+      if (gate.kind === 'blocked') {
+        this.skip(live, id, UPSTREAM_FAILED, true)
         continue
       }
-      if (!parents.every(satisfied) || running >= this.concurrency) continue
+      if (gate.kind === 'off-branch') {
+        this.skip(live, id, 'Not on the branch this run took, so it was skipped.')
+        continue
+      }
+      if (running >= this.concurrency) continue
       running++
-      this.startNode(live, node)
+      this.startNode(live, node, gate)
     }
     this.checkSettled(live)
   }
 
-  private skip(live: LiveRun, id: NodeId, message: string): void {
+  /**
+   * Skip a step. `becauseOfFailure` is stored as the step's error, which is how later
+   * steps (and a resumed run) tell "skipped after a failure" from "turned off" or
+   * "not on this branch": only the first one stops what comes after.
+   */
+  private skip(live: LiveRun, id: NodeId, message: string, becauseOfFailure = false): void {
     const st = live.run.nodes[id]!
     const at = nowIso()
     st.status = 'skipped'
     st.finishedAt = at
+    st.error = becauseOfFailure ? message : undefined
     st.logs.push(this.entry('info', message))
-    this.emit({ type: 'node.status', runId: live.run.id, nodeId: id, status: 'skipped', at })
+    this.emit({
+      type: 'node.status',
+      runId: live.run.id,
+      nodeId: id,
+      status: 'skipped',
+      at,
+      ...(becauseOfFailure ? { error: message } : {})
+    })
     this.persist(live)
+  }
+
+  /**
+   * Where a pending step stands with the steps before it.
+   * - wait: something before it hasn't finished
+   * - blocked: something before it failed, was stopped, or was skipped after a failure
+   * - error: a condition on one of its connections can't be read
+   * - off-branch: every connection into it is switched off (condition false or source off-branch)
+   * - ready: run it, with `active` = the steps whose connections were taken
+   */
+  private incoming(live: LiveRun, id: NodeId): Gate {
+    const { run } = live
+    const wf = run.workflow
+    const edges = wf.edges.filter((e) => e.target === id && run.nodes[e.source])
+    if (!edges.length) return { kind: 'ready', active: [] }
+    const active: NodeId[] = []
+    let waiting = false
+    let error: string | undefined
+    for (const e of edges) {
+      const src = wf.nodes.find((n) => n.id === e.source)
+      const st = run.nodes[e.source]!
+      const optionalFailure = st.status === 'failed' && !!src?.continueOnError
+      if ((st.status === 'failed' && !optionalFailure) || st.status === 'cancelled')
+        return { kind: 'blocked' }
+      if (st.status === 'skipped') {
+        if (src?.disabled)
+          active.push(e.source) // turned off: pass straight through
+        else if (st.error) return { kind: 'blocked' } // skipped after a failure
+        continue // off-branch source: this connection isn't taken
+      }
+      if (st.status !== 'succeeded' && !optionalFailure) {
+        waiting = true
+        continue
+      }
+      if (!e.condition?.trim()) {
+        active.push(e.source)
+        continue
+      }
+      const r = evaluateCondition(e.condition, buildTemplateContext(run, id), src?.key)
+      if (!r.ok)
+        error ??= `The condition after "${src?.label ?? 'a step'}" can't be read: ${r.error}`
+      else if (r.value) active.push(e.source)
+    }
+    if (waiting) return { kind: 'wait' }
+    if (error) return { kind: 'ready', active, error }
+    return active.length ? { kind: 'ready', active } : { kind: 'off-branch' }
   }
 
   private checkSettled(live: LiveRun): void {
@@ -422,7 +479,10 @@ export class DagRunEngine implements RunEngine {
       return
     }
     if (states.some((s) => s.status === 'pending')) return // more to schedule
-    const failed = states.filter((s) => s.status === 'failed')
+    // Optional steps (continueOnError) that failed don't fail the run.
+    const optional = (id: NodeId): boolean =>
+      !!run.workflow.nodes.find((n) => n.id === id)?.continueOnError
+    const failed = states.filter((s) => s.status === 'failed' && !optional(s.nodeId))
     if (failed.length) {
       const names = failed.map(
         (s) => run.workflow.nodes.find((n) => n.id === s.nodeId)?.label ?? s.nodeId
@@ -550,7 +610,7 @@ export class DagRunEngine implements RunEngine {
     )
   }
 
-  private startNode(live: LiveRun, node: WorkflowNode): void {
+  private startNode(live: LiveRun, node: WorkflowNode, gate: ReadyGate): void {
     const runId = live.run.id
     const st = live.run.nodes[node.id]!
     const token = ++this.tokenSeq
@@ -565,7 +625,7 @@ export class DagRunEngine implements RunEngine {
     this.emit({ type: 'node.status', runId, nodeId: node.id, status: 'running', at: st.startedAt })
     void this.persist(live, true)
 
-    void this.runStep(live, node, token)
+    void this.runStep(live, node, token, gate)
       .then((res) => {
         if (res.kind === 'waiting' || !this.owns(live, node.id, token)) return
         st.output = res.output
@@ -573,6 +633,10 @@ export class DagRunEngine implements RunEngine {
         if (node.kind !== 'agent') st.streamText = undefined
         st.status = 'succeeded'
         st.finishedAt = nowIso()
+        if (node.kind === 'agent' || node.kind === 'tool') {
+          const line = formatStats(stepStats(st))
+          if (line) this.log(live, node.id, 'info', line)
+        }
         this.emit({
           type: 'node.output',
           runId,
@@ -594,7 +658,22 @@ export class DagRunEngine implements RunEngine {
         st.status = 'failed'
         st.error = message
         st.finishedAt = nowIso()
-        this.log(live, node.id, 'error', message)
+        if (node.continueOnError) {
+          // Optional step: keep the failure visible, but hand an empty output on so the
+          // steps after it still run.
+          const empty: NodeOutput = { text: '', artifacts: [] }
+          st.output = empty
+          st.streamText = undefined
+          this.log(
+            live,
+            node.id,
+            'warn',
+            `${message} This step is optional, so the run carried on without it.`
+          )
+          this.emit({ type: 'node.output', runId, nodeId: node.id, output: empty })
+        } else {
+          this.log(live, node.id, 'error', message)
+        }
         this.emit({
           type: 'node.status',
           runId,
@@ -612,8 +691,15 @@ export class DagRunEngine implements RunEngine {
       })
   }
 
-  private async runStep(live: LiveRun, node: WorkflowNode, token: number): Promise<StepResult> {
-    const ctx = buildTemplateContext(live.run, node.id, nowIso())
+  private async runStep(
+    live: LiveRun,
+    node: WorkflowNode,
+    token: number,
+    gate: ReadyGate
+  ): Promise<StepResult> {
+    if (gate.error) throw new StepError(gate.error)
+    const parents = gate.active
+    const ctx = buildTemplateContext(live.run, node.id, nowIso(), parents)
     switch (node.kind) {
       case 'trigger':
         return this.runTrigger(live, node)
@@ -622,7 +708,7 @@ export class DagRunEngine implements RunEngine {
       case 'tool':
         return this.runTool(live, node, ctx)
       case 'human':
-        return this.runHuman(live, node, ctx, token)
+        return this.runHuman(live, node, ctx, token, parents)
       case 'output':
         return this.runOutput(live, node, ctx)
       case 'note':
@@ -928,7 +1014,8 @@ export class DagRunEngine implements RunEngine {
     live: LiveRun,
     node: HumanNode,
     ctx: TemplateContext,
-    token: number
+    token: number,
+    parents: NodeId[]
   ): Promise<StepResult> {
     if (!this.owns(live, node.id, token)) return { kind: 'waiting' }
     const cfg = node.config
@@ -946,7 +1033,7 @@ export class DagRunEngine implements RunEngine {
       nodeId: node.id,
       instructions: instructions.text,
       fields,
-      upstream: cfg.showUpstream === false ? {} : upstreamOutputs(live.run, node.id)
+      upstream: cfg.showUpstream === false ? {} : upstreamOutputs(live.run, node.id, parents)
     }
     const st = live.run.nodes[node.id]!
     this.setInput(live, node.id, { prompt: instructions.text })

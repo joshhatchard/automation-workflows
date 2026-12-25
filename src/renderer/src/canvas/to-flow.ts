@@ -22,6 +22,8 @@ interface ToFlowInput {
   /** Live sizes while a note is being resized. */
   resizing?: Record<NodeId, { width: number; height: number }>
   issues?: Map<NodeId, NonNullable<StepNodeData['issues']>>
+  /** AI preview marks: adds a class per node (fb-preview-added / changed / removed). */
+  marks?: Map<NodeId, string>
 }
 
 /**
@@ -44,6 +46,10 @@ export function toFlowNodes(
     const size =
       input.resizing?.[n.id] ??
       (n.kind === 'note' ? (n.size ?? (section ? SECTION_SIZE : NOTE_SIZE)) : undefined)
+    const mark = input.marks?.get(n.id)
+    const className =
+      [section && 'fb-section-node', mark && `fb-preview-${mark}`].filter(Boolean).join(' ') ||
+      undefined
     const prev = cache.get(n.id)
     if (
       prev &&
@@ -53,6 +59,7 @@ export function toFlowNodes(
       prev.position.y === position.y &&
       prev.measured?.width === measured?.width &&
       prev.measured?.height === measured?.height &&
+      prev.className === className &&
       prev.width === size?.width &&
       prev.height === size?.height &&
       sameIssues(prev.data.issues, issues)
@@ -66,11 +73,12 @@ export function toFlowNodes(
       position: { x: position.x, y: position.y },
       data: { node: n, issues },
       selected,
+      ...(className ? { className } : {}),
       ...(measured ? { measured } : {}),
       ...(size ? { width: size.width, height: size.height } : {}),
       ...(n.kind === 'note' ? { zIndex: section ? -2 : -1 } : {}),
       // a section is dragged by its label only, so the canvas inside it stays free for selecting
-      ...(section ? { dragHandle: '.fb-section-handle', className: 'fb-section-node' } : {})
+      ...(section ? { dragHandle: '.fb-section-handle' } : {})
     }
     cache.set(n.id, next)
     out.push(next)
@@ -102,14 +110,20 @@ export function edgeRunClass(
 export function toFlowEdges(
   edges: WorkflowEdge[],
   selected: ReadonlySet<string>,
-  statuses?: Record<NodeId, NodeRunStatus | undefined>
+  statuses?: Record<NodeId, NodeRunStatus | undefined>,
+  marks?: Map<string, 'added' | 'removed'>
 ): Edge[] {
-  return edges.map((e) => ({
-    id: e.id,
-    source: e.source,
-    target: e.target,
-    selected: selected.has(e.id),
-    label: e.label,
-    ...edgeRunClass(statuses?.[e.source], statuses?.[e.target])
-  }))
+  return edges.map((e) => {
+    const mark = marks?.get(e.id)
+    return {
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      selected: selected.has(e.id),
+      label: e.label,
+      ...(mark
+        ? { animated: mark === 'added', className: `fb-preview-edge-${mark}` }
+        : edgeRunClass(statuses?.[e.source], statuses?.[e.target]))
+    }
+  })
 }
