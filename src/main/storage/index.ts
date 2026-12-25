@@ -10,3 +10,10 @@ export {
 export { JsonSettingsStore } from './settings-store'
 export { pruneOldRuns, type PruneOptions, type PruneResult } from './prune'
 export { readJson, writeJson, settleWrites, safeSegment } from './json-file'
+export {
+  JsonVersionStore,
+  diffSteps,
+  workflowHash,
+  type JsonVersionStoreOptions
+} from './version-store'
+export { JsonTriggerStore, emptyTriggers, isValidCron } from './trigger-store'

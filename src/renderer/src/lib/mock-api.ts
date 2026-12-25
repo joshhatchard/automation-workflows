@@ -51,7 +51,13 @@ export function createMockApi(
         return w
       },
       templates: async () =>
-        TEMPLATES.map(({ id, name, description, icon }) => ({ id, name, description, icon }))
+        TEMPLATES.map(({ id, name, description, icon, category }) => ({
+          id,
+          name,
+          description,
+          icon,
+          category
+        }))
     },
     runs: {
       start: nope,
@@ -102,6 +108,21 @@ export function createMockApi(
       setAnthropicKey: async () => ({ defaultProvider: 'mock', anthropicKeySet: false }),
       buildWorkflow: nope,
       testProvider: async () => ({ ok: true, message: 'Mock' })
+    },
+    versions: {
+      list: async () => [],
+      get: async () => null,
+      save: nope,
+      restore: nope
+    },
+    triggers: {
+      get: async (workflowId) => ({
+        workflowId,
+        schedules: [],
+        webhooks: [],
+        updatedAt: new Date(0).toISOString()
+      }),
+      save: async (t) => t
     },
     app: {
       version: async () => '0.0.0-test',

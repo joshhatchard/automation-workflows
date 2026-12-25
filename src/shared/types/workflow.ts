@@ -178,6 +178,8 @@ export interface WorkflowTemplate {
   name: string
   description: string
   icon?: string
+  /** Gallery grouping, e.g. "Content", "Research". */
+  category?: string
   /** Returns a fresh workflow with new ids each time. */
   build(): Workflow
 }

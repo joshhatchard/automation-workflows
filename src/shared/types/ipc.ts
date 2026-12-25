@@ -1,5 +1,6 @@
 import type { AiSettings, BuildWorkflowRequest, ProviderId, ProviderStatus } from './ai'
 import type { Artifact, ArtifactQuery } from './artifact'
+import type { VersionId, WorkflowVersion, WorkflowVersionSummary } from './history'
 import type { ArtifactId, McpServerId, NodeId, RunId, SkillId, ToolId, WorkflowId } from './ids'
 import type { Run, RunEvent, RunSummary, StartRunOptions } from './run'
 import type {
@@ -9,6 +10,7 @@ import type {
   Skill,
   ToolDefinition
 } from './tools'
+import type { WorkflowTriggers } from './triggers'
 import type { Workflow, WorkflowSummary } from './workflow'
 
 /** Template info for the "New workflow" picker (build() stays in main/shared). */
@@ -17,6 +19,14 @@ export interface TemplateInfo {
   name: string
   description: string
   icon?: string
+  /** Gallery grouping, e.g. "Content", "Research". */
+  category?: string
+  /** Steps that run (notes left out). */
+  stepCount?: number
+  /** Built-in tool ids the template uses. */
+  tools?: string[]
+  /** True when a step pauses for you. */
+  hasHumanStep?: boolean
 }
 
 /**
@@ -79,6 +89,20 @@ export interface AppApi {
     buildWorkflow(req: BuildWorkflowRequest): Promise<{ workflow: Workflow; notes: string }>
     testProvider(id: ProviderId): Promise<{ ok: boolean; message: string }>
   }
+  versions: {
+    /** Newest first. */
+    list(workflowId: WorkflowId): Promise<WorkflowVersionSummary[]>
+    get(workflowId: WorkflowId, versionId: VersionId): Promise<WorkflowVersion | null>
+    /** Save the workflow as it is now as a named version. */
+    save(workflowId: WorkflowId, label?: string): Promise<WorkflowVersionSummary>
+    /** Make an older version the current workflow (saved as a new "restore" version). */
+    restore(workflowId: WorkflowId, versionId: VersionId): Promise<Workflow>
+  }
+  triggers: {
+    get(workflowId: WorkflowId): Promise<WorkflowTriggers>
+    /** Validates (cron, unique webhook paths), fills ids and secrets. Not run yet. */
+    save(triggers: WorkflowTriggers): Promise<WorkflowTriggers>
+  }
   app: {
     version(): Promise<string>
     dataDir(): Promise<string>
@@ -118,5 +142,7 @@ export const API_CHANNELS = {
     'buildWorkflow',
     'testProvider'
   ],
+  versions: ['list', 'get', 'save', 'restore'],
+  triggers: ['get', 'save'],
   app: ['version', 'dataDir', 'openExternal']
 } as const satisfies { [G in ApiGroup]: readonly Exclude<keyof AppApi[G], 'onEvent'>[] }

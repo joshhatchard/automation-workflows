@@ -29,9 +29,14 @@ import type {
   ToolHandler,
   ToolId,
   ToolResult,
+  VersionId,
+  VersionReason,
   Workflow,
   WorkflowId,
-  WorkflowSummary
+  WorkflowSummary,
+  WorkflowTriggers,
+  WorkflowVersion,
+  WorkflowVersionSummary
 } from '@shared/types'
 
 // ---------- storage (src/main/storage) ----------
@@ -70,6 +75,36 @@ export interface ArtifactStore {
   pin(id: string, pinned: boolean): Promise<void>
   delete(id: string): Promise<void>
   deleteForRun(runId: RunId): Promise<void>
+}
+
+export interface RecordVersionOptions {
+  reason: VersionReason
+  label?: string
+  runId?: RunId
+  restoredFrom?: VersionId
+  /** Save even when nothing changed since the last version (named versions). */
+  force?: boolean
+}
+
+export interface VersionStore {
+  /**
+   * Save a snapshot. Returns null when nothing meaningful changed (positions and
+   * viewport don't count). Close-together edits are merged into one version.
+   */
+  record(wf: Workflow, opts: RecordVersionOptions): Promise<WorkflowVersionSummary | null>
+  /** Newest first. */
+  list(workflowId: WorkflowId): Promise<WorkflowVersionSummary[]>
+  get(workflowId: WorkflowId, versionId: VersionId): Promise<WorkflowVersion | null>
+  deleteForWorkflow(workflowId: WorkflowId): Promise<void>
+}
+
+export interface TriggerStore {
+  /** Empty settings when none are saved. */
+  get(workflowId: WorkflowId): Promise<WorkflowTriggers>
+  save(triggers: WorkflowTriggers): Promise<WorkflowTriggers>
+  /** Every workflow's triggers, for the future scheduler and webhook server. */
+  listAll(): Promise<WorkflowTriggers[]>
+  delete(workflowId: WorkflowId): Promise<void>
 }
 
 export interface KeyValueStore<T> {
@@ -146,6 +181,8 @@ export interface Services {
   workflows: WorkflowStore
   runs: RunStore
   artifacts: ArtifactStore
+  versions: VersionStore
+  triggers: TriggerStore
   providers: ProviderRegistry
   builder: WorkflowBuilder
   tools: ToolRegistry
