@@ -1,0 +1,22 @@
+appId: com.joshhatchard.flowboard
+productName: Flowboard
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - package.json
+asarUnpack:
+  - resources/**
+mac:
+  target: [dmg, zip]
+  category: public.app-category.productivity
+  identity: null
+win:
+  target: [nsis]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+linux:
+  target: [AppImage]
+publish: null

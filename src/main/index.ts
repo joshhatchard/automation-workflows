@@ -1,0 +1,72 @@
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { app, BrowserWindow, nativeTheme, shell, webContents } from 'electron'
+import { createApiHandlers } from './api-handlers'
+import { createServices } from './create-services'
+import { forwardRunEvents, registerIpc } from './ipc'
+import { safeStorageSecret } from './secrets'
+
+const isDev = !app.isPackaged && !!process.env['ELECTRON_RENDERER_URL']
+
+function createWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 960,
+    minHeight: 600,
+    show: false,
+    title: 'Flowboard',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#f5f5f5',
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  })
+  win.once('ready-to-show', () => win.show())
+  // Links open in the browser, never in the app window.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  if (isDev) void win.loadURL(process.env['ELECTRON_RENDERER_URL']!)
+  else void win.loadFile(join(__dirname, '../renderer/index.html'))
+  return win
+}
+
+app.whenReady().then(async () => {
+  const dataDir = process.env['FLOWBOARD_DATA_DIR'] ?? join(app.getPath('userData'), 'data')
+  const services = createServices(
+    dataDir,
+    safeStorageSecret(join(dataDir, 'settings', 'anthropic.key'))
+  )
+  registerIpc(
+    createApiHandlers(services, {
+      version: () => app.getVersion(),
+      openPath: async (p) => void (await shell.openPath(p)),
+      showItemInFolder: (p) => shell.showItemInFolder(p),
+      openExternal: (u) => shell.openExternal(u),
+      fileUrl: (p) => pathToFileURL(p).toString()
+    })
+  )
+  forwardRunEvents(
+    (l) => services.engine.onEvent(l),
+    () => webContents.getAllWebContents()
+  )
+  await services.engine.recover().catch((e) => console.error('Run recovery failed', e))
+
+  createWindow()
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+  app.on('before-quit', () => {
+    void services.engine.dispose()
+    void services.tools.dispose()
+  })
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})

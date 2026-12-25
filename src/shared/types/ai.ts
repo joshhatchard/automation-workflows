@@ -1,0 +1,106 @@
+import type { SkillId, ToolId } from './ids'
+
+/**
+ * AI provider adapter contract.
+ *
+ * Keep this shape in sync with the sibling app (design-varients-canvas) so the
+ * adapters can be shared later. Providers run in the Electron main process.
+ */
+export type ProviderId = 'claude-code' | 'codex' | 'anthropic' | 'mock'
+
+export interface ModelRef {
+  provider: ProviderId
+  /** Provider-specific model name, e.g. "sonnet", "opus", "gpt-5-codex". Empty = provider default. */
+  model?: string
+}
+
+export interface ProviderStatus {
+  id: ProviderId
+  label: string
+  available: boolean
+  /** CLI version or API reachability detail. */
+  detail?: string
+  /** Why it's unavailable, in plain words, e.g. "Claude Code not found on PATH". */
+  reason?: string
+}
+
+export type AiOutputFormat = 'text' | 'markdown' | 'json'
+
+export interface AiRequest {
+  /** System / role instructions (the agent's prompt plus inlined skills). */
+  system?: string
+  /** The user turn: resolved input for this step. */
+  prompt: string
+  model?: string
+  outputFormat: AiOutputFormat
+  /** JSON Schema the answer must match when outputFormat is 'json'. */
+  jsonSchema?: Record<string, unknown>
+  /** Tools the agent may call. The adapter maps these to whatever the provider supports. */
+  tools?: AiToolSpec[]
+  /** Working directory for CLI providers (the run's scratch folder). */
+  cwd?: string
+  maxTurns?: number
+}
+
+export interface AiToolSpec {
+  id: ToolId
+  name: string
+  description: string
+  inputSchema: Record<string, unknown>
+}
+
+export interface AiUsage {
+  inputTokens?: number
+  outputTokens?: number
+  costUsd?: number
+}
+
+/** Streamed events from a provider. Ends with exactly one 'done' or 'error'. */
+export type AiEvent =
+  | { type: 'text'; delta: string }
+  | { type: 'thinking'; delta: string }
+  | { type: 'tool_call'; callId: string; toolId: string; input: unknown }
+  | { type: 'tool_result'; callId: string; ok: boolean; summary: string }
+  | { type: 'usage'; usage: AiUsage }
+  | { type: 'done'; text: string; json?: unknown; usage?: AiUsage }
+  | { type: 'error'; message: string }
+
+/**
+ * Executes a tool call on behalf of a provider that does its own tool loop
+ * (the Anthropic API adapter). CLI providers may ignore it.
+ */
+export type ToolCallExecutor = (
+  toolId: ToolId,
+  input: unknown
+) => Promise<{ ok: boolean; content: string }>
+
+export interface AiProvider {
+  readonly id: ProviderId
+  readonly label: string
+  detect(): Promise<ProviderStatus>
+  run(
+    req: AiRequest,
+    opts: { signal: AbortSignal; executeTool?: ToolCallExecutor }
+  ): AsyncIterable<AiEvent>
+}
+
+export interface AiSettings {
+  defaultProvider: ProviderId
+  defaultModel?: string
+  /** Stored by main in the OS keychain (safeStorage); the renderer only sees whether it is set. */
+  anthropicKeySet: boolean
+  claudeCodePath?: string
+  codexPath?: string
+}
+
+/** Request to have the connected AI draft a whole workflow. */
+export interface BuildWorkflowRequest {
+  prompt: string
+  provider: ProviderId
+  model?: string
+  /** When set, the AI edits this workflow instead of starting fresh. */
+  baseWorkflowId?: string
+  /** Skills and tools the AI may reference in the workflow it designs. */
+  availableSkillIds?: SkillId[]
+  availableToolIds?: ToolId[]
+}
