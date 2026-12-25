@@ -1,13 +1,7 @@
 import type { McpServerConfig } from '@shared/types'
 
-/**
- * Read a pasted Claude Code `.mcp.json` (or a bare map of servers) into server
- * settings. Headers aren't part of McpServerConfig yet, so they're reported.
- */
-export function parsePastedMcpJson(text: string): {
-  servers: McpServerConfig[]
-  skippedHeaders: string[]
-} {
+/** Read a pasted Claude Code `.mcp.json` (or a bare map of servers) into server settings. */
+export function parsePastedMcpJson(text: string): { servers: McpServerConfig[] } {
   let raw: unknown
   try {
     raw = JSON.parse(text)
@@ -19,7 +13,6 @@ export function parsePastedMcpJson(text: string): {
     root.mcpServers && typeof root.mcpServers === 'object' ? root.mcpServers : root
   ) as Record<string, unknown>
   const servers: McpServerConfig[] = []
-  const skippedHeaders: string[] = []
   for (const [name, v] of Object.entries(map)) {
     if (!v || typeof v !== 'object') continue
     const e = v as Record<string, unknown>
@@ -38,13 +31,22 @@ export function parsePastedMcpJson(text: string): {
         enabled: e.disabled !== true
       })
     } else if (typeof e.url === 'string') {
-      if (e.headers && typeof e.headers === 'object' && Object.keys(e.headers).length)
-        skippedHeaders.push(name)
-      servers.push({ id, name, transport: 'http', url: e.url, enabled: e.disabled !== true })
+      const headers =
+        e.headers && typeof e.headers === 'object'
+          ? Object.fromEntries(Object.entries(e.headers).map(([k, x]) => [k, String(x)]))
+          : undefined
+      servers.push({
+        id,
+        name,
+        transport: 'http',
+        url: e.url,
+        headers,
+        enabled: e.disabled !== true
+      })
     }
   }
   if (!servers.length) throw new Error('No servers found. Paste a .mcp.json with "mcpServers".')
-  return { servers, skippedHeaders }
+  return { servers }
 }
 
 /** "KEY=value" lines ⇄ env map. */
@@ -64,4 +66,33 @@ export function splitCommandLine(line: string): string[] {
   for (const m of line.matchAll(re))
     out.push(m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : (m[2] ?? m[3] ?? ''))
   return out
+}
+
+/** "Name: value" lines ⇄ header map. */
+export function parseHeaderLines(text: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const line of text.split('\n')) {
+    const i = line.indexOf(':')
+    if (i > 0) out[line.slice(0, i).trim()] = line.slice(i + 1).trim()
+  }
+  return out
+}
+
+export function headerLines(h: Record<string, string> | undefined): string {
+  return Object.entries(h ?? {})
+    .map(([k, v]) => `${k}: ${v}`)
+    .join('\n')
+}
+
+export function envLines(env: Record<string, string> | undefined): string {
+  return Object.entries(env ?? {})
+    .map(([k, v]) => `${k}=${v}`)
+    .join('\n')
+}
+
+/** Program and args back into one line the user can edit (quotes where needed). */
+export function joinCommandLine(parts: string[]): string {
+  return parts
+    .map((p) => (p === '' || /[\s"']/.test(p) ? `"${p.replace(/(["\\])/g, '\\$1')}"` : p))
+    .join(' ')
 }

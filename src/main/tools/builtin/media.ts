@@ -12,10 +12,10 @@ const PLATFORM_NOTE =
 
 export function installHint(name: 'ffmpeg' | 'yt-dlp', platform: NodeJS.Platform): string {
   if (platform === 'darwin')
-    return `Needs ${name}. Install it with Homebrew (brew install ${name}), then restart Flowboard.`
+    return `Needs ${name}. Install it with Homebrew (brew install ${name}), then press Check again on the Tools page.`
   if (platform === 'win32')
-    return `Needs ${name}. Install it (winget install ${name === 'ffmpeg' ? 'Gyan.FFmpeg' : 'yt-dlp.yt-dlp'}), then restart Flowboard.`
-  return `Needs ${name}. Install it with your package manager, then restart Flowboard.`
+    return `Needs ${name}. Install it (winget install ${name === 'ffmpeg' ? 'Gyan.FFmpeg' : 'yt-dlp.yt-dlp'}), then press Check again on the Tools page.`
+  return `Needs ${name}. Install it with your package manager, then press Check again on the Tools page.`
 }
 
 const DIRECT_MEDIA = /\.(mp4|m4v|mov|webm|mkv|avi|mp3|m4a|wav)(\?|#|$)/i
