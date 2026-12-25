@@ -10,6 +10,7 @@ import type {
   ArtifactQuery,
   ArtifactRef,
   BuildWorkflowRequest,
+  BuildWorkflowResult,
   CustomToolSpec,
   McpServerConfig,
   McpServerStatus,
@@ -96,7 +97,7 @@ export interface ProviderRegistry {
 
 // ---------- AI workflow builder (src/main/builder) ----------
 export interface WorkflowBuilder {
-  build(req: BuildWorkflowRequest, base?: Workflow): Promise<{ workflow: Workflow; notes: string }>
+  build(req: BuildWorkflowRequest, base?: Workflow): Promise<BuildWorkflowResult>
 }
 
 // ---------- tools (src/main/tools) ----------
