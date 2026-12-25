@@ -21,6 +21,8 @@ describe('previewElements', () => {
       workflow: next,
       notes: '',
       prompt: '',
+      newSkills: [],
+      newTools: [],
       diff: diffWorkflows(base, next)
     }
     const { nodes, edges } = previewElements(p)

@@ -311,3 +311,82 @@ describe('dry run understands the panel’s requests', () => {
     expect(notes).toMatch(/The error was: boom/)
   })
 })
+
+describe('recorded answers: new tools and skills', () => {
+  it('adds an http tool and a step that uses it by name', async () => {
+    const result = await setup(new ScriptedProvider([fixture('new-tool-weather.json')])).build(
+      {
+        prompt: 'Get the weather for my city and write a caption about it',
+        provider: 'claude-code'
+      },
+      createWorkflow()
+    )
+    expect(errorsOf(result.workflow)).toEqual([])
+    expect(result.newTools).toEqual([
+      expect.objectContaining({
+        kind: 'http',
+        id: 'custom:city-weather',
+        url: 'https://wttr.in/{{input.city}}?format=j1'
+      })
+    ])
+    const step = byKey(result.workflow, 'get_weather')
+    expect(step.kind === 'tool' && step.config.toolId).toBe('custom:city-weather')
+    expect(result.newSkills).toBeUndefined()
+  })
+
+  it('adds a skill and gives it to an existing step', async () => {
+    const result = await setup(new ScriptedProvider([fixture('new-skill-brand-voice.json')])).build(
+      { prompt: 'Make a brand voice skill and use it for scripts', provider: 'claude-code' },
+      buildReelsWorkflow()
+    )
+    expect(result.newSkills).toEqual([
+      expect.objectContaining({ id: 'brand-voice', name: 'Brand voice', source: 'user' })
+    ])
+    expect(result.newSkills![0]!.instructions).toMatch(/^# Brand voice/)
+    expect(agent(result.workflow, 'write_scripts').config.skills).toEqual(['brand-voice'])
+  })
+
+  it('adds a command tool, shown as such, used by a tool step', async () => {
+    const result = await setup(new ScriptedProvider([fixture('new-tool-whisper.json')])).build(
+      { prompt: 'Transcribe the picked reels', provider: 'claude-code' },
+      buildReelsWorkflow()
+    )
+    expect(errorsOf(result.workflow)).toEqual([])
+    expect(result.newTools).toEqual([
+      expect.objectContaining({
+        kind: 'command',
+        command: 'whisper',
+        id: 'custom:transcribe-audio'
+      })
+    ])
+    expect(referencesAreUpstream(result.workflow)).toEqual([])
+  })
+
+  it('refuses a tool with a key in it and retries', async () => {
+    const provider = new ScriptedProvider([
+      fixture('new-tool-with-key.json'),
+      fixture('new-tool-without-key.json')
+    ])
+    const result = await setup(provider).build(
+      { prompt: 'Look up trending sounds', provider: 'claude-code' },
+      createWorkflow()
+    )
+    expect(provider.requests[1]!.prompt).toContain(
+      'don\'t put a key or token in the "Authorization" header'
+    )
+    expect(result.newTools![0]).not.toHaveProperty('headers')
+    expect(result.notes).toMatch(/needs your API key/)
+  })
+
+  it('reuses a tool or skill that already exists instead of adding it again', async () => {
+    const result = await setup(new ScriptedProvider([fixture('new-skill-brand-voice.json')]), {}, [
+      { id: 'brand-voice', name: 'Brand voice' }
+    ]).build(
+      { prompt: 'use my brand voice for scripts', provider: 'claude-code' },
+      buildReelsWorkflow()
+    )
+    expect(result.newSkills).toBeUndefined()
+    expect(result.notes).toContain('Used the skill you already have called "Brand voice".')
+    expect(agent(result.workflow, 'write_scripts').config.skills).toEqual(['brand-voice'])
+  })
+})

@@ -1,0 +1,30 @@
+{
+  "summary": "Added a transcription step. It uses a new tool that runs whisper (needs to be installed on your computer) on each picked video.",
+  "ops": [
+    {
+      "op": "addTool",
+      "toolKind": "command",
+      "name": "Transcribe audio",
+      "description": "Transcribes an audio or video file with OpenAI Whisper running locally.",
+      "command": "whisper",
+      "args": ["{{input.file}}", "--model", "base", "--output_format", "txt"],
+      "inputSchema": {
+        "type": "object",
+        "properties": { "file": { "type": "string" } },
+        "required": ["file"]
+      }
+    },
+    {
+      "op": "addNode",
+      "kind": "tool",
+      "key": "transcribe",
+      "label": "Transcribe the reels",
+      "after": "pick_the_best_reels",
+      "config": {
+        "toolId": "custom:transcribe-audio",
+        "params": { "file": "{{steps.pick_the_best_reels.json.reels.0}}" }
+      }
+    },
+    { "op": "connect", "from": "transcribe", "to": "break_down_the_hooks" }
+  ]
+}

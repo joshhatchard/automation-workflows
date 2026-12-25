@@ -1,0 +1,44 @@
+{
+  "summary": "Added a weather lookup (a new tool that calls the free wttr.in weather service) and a step that writes a caption about today's weather in your city.",
+  "ops": [
+    {
+      "op": "addTool",
+      "toolKind": "http",
+      "name": "City weather",
+      "description": "Today's weather for a city, as JSON, from wttr.in.",
+      "method": "GET",
+      "url": "https://wttr.in/{{input.city}}?format=j1",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "city": { "type": "string" } },
+        "required": ["city"]
+      }
+    },
+    {
+      "op": "updateNode",
+      "key": "start",
+      "config": {
+        "inputs": [{ "key": "city", "label": "Your city", "type": "text", "required": true }]
+      }
+    },
+    {
+      "op": "addNode",
+      "kind": "tool",
+      "key": "get_weather",
+      "label": "Get the weather",
+      "after": "start",
+      "config": { "toolId": "City weather", "params": { "city": "{{trigger.city}}" } }
+    },
+    {
+      "op": "addNode",
+      "kind": "agent",
+      "key": "weather_caption",
+      "label": "Write a caption",
+      "after": "get_weather",
+      "config": {
+        "instructions": "Write a one-line Instagram caption about today's weather in {{trigger.city}}, using the forecast below.",
+        "outputFormat": "text"
+      }
+    }
+  ]
+}

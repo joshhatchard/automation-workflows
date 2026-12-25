@@ -7,6 +7,10 @@ import type {
   WorkflowId
 } from '@shared/types'
 import type { KeyValueStore, TriggerControl, WorkflowStore } from '../../services'
+=======
+import type { Run, RunId, Workflow, WorkflowId } from '@shared/types'
+import type { KeyValueStore, WorkflowStore } from '../../services'
+>>>>>>> origin/main
 import {
   engineTriggerHost,
   systemClock,
@@ -17,6 +21,17 @@ import {
 import { HOOKS_PREFIX, WebhookServer } from './webhook-server'
 
 export type { TriggerSettings, TriggerStatus }
+=======
+export interface TriggerSettings {
+  /** Run schedules and listen for webhooks at all. */
+  enabled: boolean
+  /** Closing the last window keeps Flowboard in the menu bar / tray while triggers exist. */
+  keepRunningInBackground: boolean
+  /** 127.0.0.1 = this computer only. 0.0.0.0 lets other devices on the network call webhooks. */
+  webhookHost: string
+  webhookPort: number
+}
+>>>>>>> origin/main
 
 export const DEFAULT_TRIGGER_SETTINGS: TriggerSettings = {
   enabled: true,
@@ -25,6 +40,16 @@ export const DEFAULT_TRIGGER_SETTINGS: TriggerSettings = {
   webhookPort: 47474
 }
 
+=======
+export interface TriggerStatus {
+  enabled: boolean
+  schedules: { workflowId: WorkflowId; name: string; next: string }[]
+  webhooks: { workflowId: WorkflowId; name: string; url: string | null }[]
+  problems: { workflowId: WorkflowId; name: string; message: string }[]
+  server: { listening: boolean; url: string | null; error?: string }
+}
+
+>>>>>>> origin/main
 interface EngineLike {
   start(
     wf: Workflow,
@@ -39,6 +64,9 @@ interface EngineLike {
  * while some workflow listens for one.
  */
 export class TriggerService implements TriggerControl {
+=======
+export class TriggerService {
+>>>>>>> origin/main
   readonly manager: TriggerManager
   private server: WebhookServer | null = null
   private serverError: string | undefined

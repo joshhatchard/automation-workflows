@@ -21,6 +21,7 @@ export type ShortcutAction =
   | 'addStep'
   | 'addNote'
   | 'frame'
+  | 'search'
   | 'escape'
 
 interface KeyLike {
@@ -41,6 +42,7 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
   { keys: 'Mod+Z / Mod+Shift+Z', label: 'Undo / redo' },
   { keys: 'Mod+C / X / V / D', label: 'Copy / cut / paste / duplicate' },
   { keys: 'Delete', label: 'Delete' },
+  { keys: 'Mod+F', label: 'Find a step' },
   { keys: 'Mod+A', label: 'Select all' },
   { keys: 'Shift+T', label: 'Tidy up' },
   { keys: 'Shift+S or Mod+Alt+G', label: 'Put the selection in a section' },
@@ -62,6 +64,7 @@ export function matchShortcut(e: KeyLike, isMac: boolean): ShortcutAction | null
     if (k === 'v') return 'paste'
     if (k === 'd') return 'duplicate'
     if (k === 'a') return 'selectAll'
+    if (k === 'f') return 'search'
     if (k === '0') return 'zoom100'
     if (k === '=' || k === '+') return 'zoomIn'
     if (k === '-') return 'zoomOut'
@@ -124,6 +127,7 @@ export function useCanvasShortcuts(actions: CanvasActions, enabled: boolean): vo
         addStep: actions.openAddMenuAtCenter,
         addNote: () => actions.addAtCenter('note'),
         frame: actions.frameSelection,
+        search: () => ui.setSearchOpen(true),
         escape: () => (ui.addMenu ? ui.closeAddMenu() : actions.clearSelection())
       }
       run[action]()

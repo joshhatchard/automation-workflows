@@ -37,6 +37,7 @@ import { connect, connectionProblem, isSection, moveNodes } from './ops'
 import { sectionMembers } from './sections'
 import { IS_MAC, useCanvasShortcuts } from './shortcuts'
 import { statusLook, TONE_COLOR } from './status'
+import { StepSearch } from './StepSearch'
 import { toFlowEdges, toFlowNodes, type StepFlowNode, type StepNodeData } from './to-flow'
 import { ToolPill, ViewControls } from './Toolbar'
 import './canvas.css'
@@ -375,6 +376,7 @@ function FlowCanvas() {
       {!locked && <ToolPill actions={actions} />}
       <ViewControls actions={actions} locked={locked} />
       {!locked && <AddStepMenu />}
+      <StepSearch />
     </div>
   )
 }
