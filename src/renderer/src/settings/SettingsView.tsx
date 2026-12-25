@@ -1,6 +1,11 @@
 import type { MainView } from '@/store/ui-store'
+import { ProvidersPage } from './ProvidersPage'
+import { SkillsPage } from './SkillsPage'
+import { ToolsPage } from './ToolsPage'
 
-/** Placeholder. Tools/skills workstream: AI providers, tools, MCP servers and skills pages. */
+/** Skills, Tools and Settings (AI providers) pages. */
 export function SettingsView({ page }: { page: Exclude<MainView, 'canvas' | 'library'> }) {
-  return <div className="p-6 text-fg-3">{page} page is coming.</div>
+  if (page === 'skills') return <SkillsPage />
+  if (page === 'tools') return <ToolsPage />
+  return <ProvidersPage />
 }

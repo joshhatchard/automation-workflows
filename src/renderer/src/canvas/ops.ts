@@ -3,7 +3,7 @@ import { outgoing, wouldCreateCycle } from '@shared/graph'
 import { newId } from '@shared/ids'
 import { uniqueKey } from '@shared/keys'
 import type { NodeId, NodeKind, Workflow, WorkflowEdge, WorkflowNode, XY } from '@shared/types'
-import { NODE_HEIGHT, NODE_WIDTH, NOTE_SIZE } from './kinds'
+import { NODE_HEIGHT, NODE_WIDTH, NOTE_SIZE, SECTION_SIZE } from './kinds'
 
 /**
  * Pure edits on a workflow. Every function returns a new workflow (or the
@@ -18,12 +18,15 @@ export const STEP_GAP_Y = 40
 /** Offset for pasted and duplicated steps. */
 export const PASTE_OFFSET = 40
 
-export function nodeSize(n: Pick<WorkflowNode, 'kind' | 'size'>): {
-  width: number
-  height: number
-} {
+export function nodeSize(n: WorkflowNode): { width: number; height: number } {
   if (n.size) return n.size
-  return n.kind === 'note' ? NOTE_SIZE : { width: NODE_WIDTH, height: NODE_HEIGHT }
+  if (n.kind === 'note') return isSection(n) ? SECTION_SIZE : NOTE_SIZE
+  return { width: NODE_WIDTH, height: NODE_HEIGHT }
+}
+
+/** A note drawn as a labelled frame around a group of steps. */
+export function isSection(n: WorkflowNode): boolean {
+  return n.kind === 'note' && n.config.style === 'section'
 }
 
 const takenKeys = (wf: Workflow): string[] => wf.nodes.map((n) => n.key)

@@ -20,6 +20,7 @@ export type ShortcutAction =
   | 'toolHand'
   | 'addStep'
   | 'addNote'
+  | 'frame'
   | 'escape'
 
 interface KeyLike {
@@ -42,6 +43,7 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
   { keys: 'Delete', label: 'Delete' },
   { keys: 'Mod+A', label: 'Select all' },
   { keys: 'Shift+T', label: 'Tidy up' },
+  { keys: 'Shift+S or Mod+Alt+G', label: 'Put the selection in a section' },
   { keys: 'Shift+1', label: 'Zoom to fit' },
   { keys: 'Mod+0 / + / -', label: 'Zoom to 100% / in / out' }
 ]
@@ -50,6 +52,7 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
 export function matchShortcut(e: KeyLike, isMac: boolean): ShortcutAction | null {
   const mod = isMac ? e.metaKey : e.ctrlKey
   const k = e.key.toLowerCase()
+  if (mod && e.altKey && !e.shiftKey && e.code === 'KeyG') return 'frame'
   if (mod && !e.altKey) {
     if (k === 'z') return e.shiftKey ? 'redo' : 'undo'
     if (k === 'y' && !isMac) return 'redo'
@@ -70,6 +73,7 @@ export function matchShortcut(e: KeyLike, isMac: boolean): ShortcutAction | null
   if (e.shiftKey) {
     if (e.code === 'Digit1' || e.key === '!') return 'fit'
     if (k === 't') return 'tidy'
+    if (k === 's') return 'frame'
     return null
   }
   if (k === 'v') return 'toolSelect'
@@ -119,6 +123,7 @@ export function useCanvasShortcuts(actions: CanvasActions, enabled: boolean): vo
         toolHand: () => ui.setTool('hand'),
         addStep: actions.openAddMenuAtCenter,
         addNote: () => actions.addAtCenter('note'),
+        frame: actions.frameSelection,
         escape: () => (ui.addMenu ? ui.closeAddMenu() : actions.clearSelection())
       }
       run[action]()

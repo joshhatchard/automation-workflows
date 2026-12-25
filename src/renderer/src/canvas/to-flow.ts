@@ -1,6 +1,7 @@
 import type { Edge, Node } from '@xyflow/react'
 import type { NodeId, NodeRunStatus, Workflow, WorkflowEdge, WorkflowNode, XY } from '@shared/types'
-import { NOTE_SIZE } from './kinds'
+import { NOTE_SIZE, SECTION_SIZE } from './kinds'
+import { isSection } from './ops'
 
 /** Data carried by every canvas node. Run status is read by the node itself from the run store. */
 export type StepNodeData = {
@@ -9,7 +10,7 @@ export type StepNodeData = {
   issues?: { level: 'error' | 'warning'; message: string }[]
 }
 
-export type StepFlowNode = Node<StepNodeData, 'step' | 'note'>
+export type StepFlowNode = Node<StepNodeData, 'step' | 'note' | 'section'>
 
 interface ToFlowInput {
   workflow: Workflow
@@ -21,6 +22,8 @@ interface ToFlowInput {
   /** Live sizes while a note is being resized. */
   resizing?: Record<NodeId, { width: number; height: number }>
   issues?: Map<NodeId, NonNullable<StepNodeData['issues']>>
+  /** AI preview marks: adds a class per node (fb-preview-added / changed / removed). */
+  marks?: Map<NodeId, string>
 }
 
 /**
@@ -39,7 +42,14 @@ export function toFlowNodes(
     const selected = input.selected.has(n.id)
     const measured = input.measured?.[n.id]
     const issues = input.issues?.get(n.id)
-    const size = input.resizing?.[n.id] ?? (n.kind === 'note' ? (n.size ?? NOTE_SIZE) : undefined)
+    const section = isSection(n)
+    const size =
+      input.resizing?.[n.id] ??
+      (n.kind === 'note' ? (n.size ?? (section ? SECTION_SIZE : NOTE_SIZE)) : undefined)
+    const mark = input.marks?.get(n.id)
+    const className =
+      [section && 'fb-section-node', mark && `fb-preview-${mark}`].filter(Boolean).join(' ') ||
+      undefined
     const prev = cache.get(n.id)
     if (
       prev &&
@@ -49,6 +59,7 @@ export function toFlowNodes(
       prev.position.y === position.y &&
       prev.measured?.width === measured?.width &&
       prev.measured?.height === measured?.height &&
+      prev.className === className &&
       prev.width === size?.width &&
       prev.height === size?.height &&
       sameIssues(prev.data.issues, issues)
@@ -58,13 +69,16 @@ export function toFlowNodes(
     }
     const next: StepFlowNode = {
       id: n.id,
-      type: n.kind === 'note' ? 'note' : 'step',
+      type: section ? 'section' : n.kind === 'note' ? 'note' : 'step',
       position: { x: position.x, y: position.y },
       data: { node: n, issues },
       selected,
+      ...(className ? { className } : {}),
       ...(measured ? { measured } : {}),
       ...(size ? { width: size.width, height: size.height } : {}),
-      ...(n.kind === 'note' ? { zIndex: -1 } : {})
+      ...(n.kind === 'note' ? { zIndex: section ? -2 : -1 } : {}),
+      // a section is dragged by its label only, so the canvas inside it stays free for selecting
+      ...(section ? { dragHandle: '.fb-section-handle' } : {})
     }
     cache.set(n.id, next)
     out.push(next)
@@ -96,14 +110,20 @@ export function edgeRunClass(
 export function toFlowEdges(
   edges: WorkflowEdge[],
   selected: ReadonlySet<string>,
-  statuses?: Record<NodeId, NodeRunStatus | undefined>
+  statuses?: Record<NodeId, NodeRunStatus | undefined>,
+  marks?: Map<string, 'added' | 'removed'>
 ): Edge[] {
-  return edges.map((e) => ({
-    id: e.id,
-    source: e.source,
-    target: e.target,
-    selected: selected.has(e.id),
-    label: e.label,
-    ...edgeRunClass(statuses?.[e.source], statuses?.[e.target])
-  }))
+  return edges.map((e) => {
+    const mark = marks?.get(e.id)
+    return {
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      selected: selected.has(e.id),
+      label: e.label,
+      ...(mark
+        ? { animated: mark === 'added', className: `fb-preview-edge-${mark}` }
+        : edgeRunClass(statuses?.[e.source], statuses?.[e.target]))
+    }
+  })
 }

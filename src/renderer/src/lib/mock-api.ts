@@ -57,7 +57,13 @@ export function createMockApi(
         return w
       },
       templates: async () =>
-        TEMPLATES.map(({ id, name, description, icon }) => ({ id, name, description, icon }))
+        TEMPLATES.map(({ id, name, description, icon, category }) => ({
+          id,
+          name,
+          description,
+          icon,
+          category
+        }))
     },
     runs: {
       start: nope,
@@ -90,7 +96,10 @@ export function createMockApi(
     tools: {
       list: async () => [],
       saveCustom: nope,
+      getCustom: async () => null,
       deleteCustom: async () => {},
+      test: nope,
+      rescan: async () => [],
       mcpServers: async () => [],
       saveMcpServer: nope,
       deleteMcpServer: async () => {}
@@ -120,6 +129,12 @@ export function createMockApi(
       }),
       getSettings: async () => triggerSettings,
       setSettings: async (p) => (triggerSettings = { ...triggerSettings, ...p })
+    },
+    versions: {
+      list: async () => [],
+      get: async () => null,
+      save: nope,
+      restore: nope
     },
     app: {
       version: async () => '0.0.0-test',

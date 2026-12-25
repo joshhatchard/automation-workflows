@@ -42,6 +42,8 @@ vi.mock('@/lib/api', () => ({
 
 const { useBuilderStore } = await import('./builder-store')
 const { useWorkflowStore } = await import('@/store/workflow-store')
+const { useRunStore } = await import('@/store/run-store')
+const { useUiStore } = await import('@/store/ui-store')
 
 /** A build that adds one agent after the start step. */
 function addsAgent(base: Workflow): Workflow {
@@ -138,6 +140,79 @@ describe('builder store', () => {
       text: "Claude Code isn't connected yet."
     })
     expect(useBuilderStore.getState().busy).toBe(false)
+  })
+
+  it('points a request at one selected step', async () => {
+    await useWorkflowStore.getState().create()
+    useWorkflowStore.getState().update((wf) => addsAgent(wf))
+    await useWorkflowStore.getState().save()
+    const step = useWorkflowStore.getState().workflow!.nodes[1]!
+    await useBuilderStore.getState().send('use sonnet', step.id)
+    expect(buildCalls[0]!.prompt).toBe(
+      `About the selected step "Write hooks" (key: ${step.key}). Change only this step unless I say otherwise.\n\nuse sonnet`
+    )
+    expect(useBuilderStore.getState().messages[0]).toMatchObject({
+      role: 'user',
+      text: 'use sonnet',
+      about: 'Write hooks'
+    })
+  })
+
+  it('explains without making a proposal or touching a waiting one', async () => {
+    await useWorkflowStore.getState().create()
+    await useBuilderStore.getState().send('add a step')
+    const waiting = useBuilderStore.getState().proposal
+    nextBuild = (b) => b
+    await useBuilderStore.getState().explain()
+    expect(buildCalls[1]!.prompt).toMatch(/^Explain this workflow in plain words/)
+    expect(useBuilderStore.getState().proposal).toBe(waiting)
+    const last = useBuilderStore.getState().messages.slice(-2)
+    expect(last.map((m) => [m.role, m.text])).toEqual([
+      ['user', 'Explain this workflow'],
+      ['ai', 'Added a step.']
+    ])
+  })
+
+  it('asks for a fix with the failed step’s error and logs', async () => {
+    await useWorkflowStore.getState().create()
+    useWorkflowStore.getState().update((wf) => addsAgent(wf))
+    await useWorkflowStore.getState().save()
+    const wf = useWorkflowStore.getState().workflow!
+    const step = wf.nodes[1]!
+    useRunStore.setState({
+      activeRunId: 'r1',
+      runs: {
+        r1: {
+          id: 'r1',
+          workflowId: wf.id,
+          workflow: wf,
+          status: 'failed',
+          startedAt: 'x',
+          trigger: 'manual',
+          nodes: {
+            [step.id]: {
+              nodeId: step.id,
+              status: 'failed',
+              error: 'Claude Code not found',
+              toolCalls: [],
+              logs: [{ at: 'x', level: 'error', message: 'spawn claude ENOENT' }],
+              attempt: 1
+            }
+          }
+        }
+      }
+    } as never)
+    useUiStore.setState({ rightPanel: 'inspector' })
+    await useBuilderStore.getState().fixStep(step.id)
+    expect(useUiStore.getState().rightPanel).toBe('builder')
+    const prompt = buildCalls[0]!.prompt
+    expect(prompt).toContain(`About the selected step "Write hooks" (key: ${step.key}).`)
+    expect(prompt).toContain('Error: Claude Code not found')
+    expect(prompt).toContain('[error] spawn claude ENOENT')
+    expect(useBuilderStore.getState().messages[0]).toMatchObject({
+      text: 'Fix “Write hooks”',
+      about: 'Write hooks'
+    })
   })
 
   it('says so when the answer changes nothing', async () => {

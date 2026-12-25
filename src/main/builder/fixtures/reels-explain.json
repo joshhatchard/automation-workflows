@@ -1,0 +1,4 @@
+{
+  "summary": "1. Start: you paste reels you like, your niche and your account.\n2. Find similar viral reels: searches the web for more reels like yours.\n3. Pick the best reels: you choose which ones to study.\n4. Extract key frames: grabs stills from those videos.\n5. Break down the hooks: explains why each opening works.\n6. Write hooks for my account: writes new hooks in your voice.\n7. Choose hooks to film: you pick the hooks you like.\n8. Write scripts: turns them into short scripts.\n9. Voiceover (preview): makes a rough voiceover.\n10. Save content pack: saves everything as one file.\nYou end up with scripts ready to film.",
+  "ops": [{ "op": "removeNode", "key": "voiceover_preview" }]
+}

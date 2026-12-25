@@ -6,6 +6,7 @@ import { useCanvasStore } from './canvas-store'
 import { commit, redo, undo } from './history'
 import { NODE_HEIGHT, NODE_WIDTH } from './kinds'
 import { tidyPositions } from './layout'
+import { allSectionMembers, frameNodes, refitSections } from './sections'
 import {
   addStep,
   copyElements,
@@ -34,6 +35,8 @@ export interface CanvasActions {
   addAtCenter(kind: NodeKind): void
   /** Open the add-step menu in the middle of the view. */
   openAddMenuAtCenter(): void
+  /** Put the selected steps in a new section (or add an empty one in the middle). */
+  frameSelection(): void
 }
 
 /** Everything the toolbar, shortcuts and menus can do. Needs ReactFlowProvider. */
@@ -111,7 +114,9 @@ export function useCanvasActions(container: () => HTMLElement | null): CanvasAct
           const m = rf.getInternalNode(n.id)?.measured
           if (m?.width && m.height) sizes[n.id] = { width: m.width, height: m.height }
         }
-        commit((x) => moveNodes(x, tidyPositions(x, { sizes })))
+        // sections follow the steps they held
+        const members = allSectionMembers(w, sizes)
+        commit((x) => refitSections(moveNodes(x, tidyPositions(x, { sizes })), members, sizes))
         window.requestAnimationFrame(() => void rf.fitView({ padding: 80, duration: 300 }))
       },
       undo,
@@ -129,6 +134,19 @@ export function useCanvasActions(container: () => HTMLElement | null): CanvasAct
           afterId: after,
           position: after ? undefined : { x: c.x - NODE_WIDTH / 2, y: c.y - NODE_HEIGHT / 2 }
         })
+        commit(() => r.workflow)
+        select([r.nodeId])
+      },
+      frameSelection() {
+        const w = wf()
+        if (!w) return
+        const sizes: Record<string, { width: number; height: number } | undefined> = {}
+        for (const id of selected()) {
+          const m = rf.getInternalNode(id)?.measured
+          if (m?.width && m.height) sizes[id] = { width: m.width, height: m.height }
+        }
+        const c = centerFlow()
+        const r = frameNodes(w, selected(), { sizes, at: { x: c.x - 320, y: c.y - 180 } })
         commit(() => r.workflow)
         select([r.nodeId])
       },

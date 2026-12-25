@@ -10,6 +10,7 @@ import type {
   ArtifactQuery,
   ArtifactRef,
   BuildWorkflowRequest,
+  BuildWorkflowResult,
   CustomToolSpec,
   McpServerConfig,
   McpServerStatus,
@@ -33,9 +34,14 @@ import type {
   ToolResult,
   TriggerSettings,
   TriggerStatus,
+  ToolTestResult,
+  VersionId,
+  VersionReason,
   Workflow,
   WorkflowId,
-  WorkflowSummary
+  WorkflowSummary,
+  WorkflowVersion,
+  WorkflowVersionSummary
 } from '@shared/types'
 
 // ---------- storage (src/main/storage) ----------
@@ -76,6 +82,27 @@ export interface ArtifactStore {
   deleteForRun(runId: RunId): Promise<void>
 }
 
+export interface RecordVersionOptions {
+  reason: VersionReason
+  label?: string
+  runId?: RunId
+  restoredFrom?: VersionId
+  /** Save even when nothing changed since the last version (named versions). */
+  force?: boolean
+}
+
+export interface VersionStore {
+  /**
+   * Save a snapshot. Returns null when nothing meaningful changed (positions and
+   * viewport don't count). Close-together edits are merged into one version.
+   */
+  record(wf: Workflow, opts: RecordVersionOptions): Promise<WorkflowVersionSummary | null>
+  /** Newest first. */
+  list(workflowId: WorkflowId): Promise<WorkflowVersionSummary[]>
+  get(workflowId: WorkflowId, versionId: VersionId): Promise<WorkflowVersion | null>
+  deleteForWorkflow(workflowId: WorkflowId): Promise<void>
+}
+
 export interface KeyValueStore<T> {
   get(): Promise<T>
   set(patch: Partial<T>): Promise<T>
@@ -98,7 +125,7 @@ export interface ProviderRegistry {
 
 // ---------- AI workflow builder (src/main/builder) ----------
 export interface WorkflowBuilder {
-  build(req: BuildWorkflowRequest, base?: Workflow): Promise<{ workflow: Workflow; notes: string }>
+  build(req: BuildWorkflowRequest, base?: Workflow): Promise<BuildWorkflowResult>
 }
 
 // ---------- tools (src/main/tools) ----------
@@ -107,7 +134,12 @@ export interface ToolRegistry {
   get(id: ToolId): Promise<ToolHandler | undefined>
   execute(id: ToolId, input: unknown, ctx: ToolContext): Promise<ToolResult>
   saveCustom(spec: CustomToolSpec): Promise<ToolDefinition>
+  getCustom(id: ToolId): Promise<CustomToolSpec | null>
   deleteCustom(id: ToolId): Promise<void>
+  /** Run a tool once outside any workflow, in a scratch folder. */
+  test(id: ToolId, input: Record<string, unknown>): Promise<ToolTestResult>
+  /** Detect optional binaries again and return the updated list. */
+  rescan(): Promise<ToolDefinition[]>
   mcpServers(): Promise<{ config: McpServerConfig; status: McpServerStatus }[]>
   saveMcpServer(config: McpServerConfig): Promise<McpServerStatus>
   deleteMcpServer(id: string): Promise<void>
@@ -161,6 +193,7 @@ export interface Services {
   workflows: WorkflowStore
   runs: RunStore
   artifacts: ArtifactStore
+  versions: VersionStore
   providers: ProviderRegistry
   builder: WorkflowBuilder
   tools: ToolRegistry

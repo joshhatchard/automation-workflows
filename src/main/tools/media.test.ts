@@ -52,7 +52,7 @@ describe('video_frames', () => {
       run: runProcess,
       platform: 'linux'
     })
-    const res = await t.execute({ urls: ['clip.mp4'], everySeconds: 1 }, ctx)
+    const res = await t.execute({ urls: '["clip.mp4"]', everySeconds: 1 }, ctx)
     expect(res.ok, res.error).toBe(true)
     expect(saved.length).toBe(4)
     expect(saved.every((a) => a.kind === 'image')).toBe(true)
@@ -60,6 +60,25 @@ describe('video_frames', () => {
       .videos[0]!
     expect(v.frames.map((f) => f.timeSeconds)).toEqual([0, 1, 2, 3])
     expect(v.frames[0]!.path).toMatch(/^step\/_tools\/frames\/01-clip-mp4\/frame_0001\.jpg$/)
+  })
+
+  it('downloads page links (from picked options) with yt-dlp before pulling frames', async () => {
+    const calls: { cmd: string; args: string[] }[] = []
+    const run = async (cmd: string, args: string[]): Promise<RunResult> => {
+      calls.push({ cmd, args })
+      return { code: 1, stdout: '', stderr: 'blocked', timedOut: false }
+    }
+    const t = videoFramesTool({
+      bins: { ...NO_BINS, ffmpeg: '/bin/ffmpeg', ytDlp: '/bin/yt-dlp' },
+      fetch,
+      run: run as typeof runProcess,
+      platform: 'linux'
+    })
+    const { ctx } = await makeCtx()
+    const res = await t.execute({ urls: '["Reel one — https://www.instagram.com/reel/abc/"]' }, ctx)
+    expect(res.ok).toBe(false)
+    expect(calls[0]?.cmd).toBe('/bin/yt-dlp')
+    expect(calls[0]?.args.at(-1)).toBe('https://www.instagram.com/reel/abc/')
   })
 
   it.skipIf(!ffmpeg)('reports a video it cannot read without failing the others', async () => {

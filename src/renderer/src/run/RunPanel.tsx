@@ -2,6 +2,7 @@ import {
   ChevronDown,
   ChevronUp,
   CircleAlert,
+  ClipboardList,
   FlaskConical,
   Hand,
   ListChecks,
@@ -16,6 +17,8 @@ import { cn } from '@/lib/utils'
 import { useRunStore } from '@/store/run-store'
 import { useWorkflowStore } from '@/store/workflow-store'
 import { HumanInputPanel } from './HumanInputPanel'
+import { RunCompare } from './RunCompare'
+import { RunSummary } from './RunSummary'
 import {
   buildRunLog,
   formatClock,
@@ -190,9 +193,26 @@ function YourTurnBanner({ run }: { run: Run }) {
   )
 }
 
+type Tab = 'summary' | 'steps' | 'log'
+
 function RunCard({ run, dry, now }: { run: Run; dry: boolean; now: number }) {
+  const ended = !isActive(run.status)
   const [open, setOpen] = useState(true)
-  const [tab, setTab] = useState<'steps' | 'log'>('steps')
+  const [tab, setTab] = useState<Tab>(ended ? 'summary' : 'steps')
+  // when the run ends while you watch, show what it made
+  const [wasEnded, setWasEnded] = useState(ended)
+  if (ended !== wasEnded) {
+    setWasEnded(ended)
+    setTab(ended ? 'summary' : 'steps')
+    if (ended) setOpen(true)
+  }
+  const tabs = (
+    [
+      ['summary', 'Summary', ClipboardList],
+      ['steps', 'Steps', ListChecks],
+      ['log', 'Log', ScrollText]
+    ] as const
+  ).filter(([id]) => ended || id !== 'summary')
   const meta = RUN_STATUS_META[run.status]
   const totals = runTotals(run, now)
   return (
@@ -222,12 +242,7 @@ function RunCard({ run, dry, now }: { run: Run; dry: boolean; now: number }) {
         <div className="flex-1" />
         {open && (
           <div className="flex rounded-md bg-panel-2 p-0.5" role="tablist">
-            {(
-              [
-                ['steps', 'Steps', ListChecks],
-                ['log', 'Log', ScrollText]
-              ] as const
-            ).map(([id, label, Icon]) => (
+            {tabs.map(([id, label, Icon]) => (
               <button
                 key={id}
                 type="button"
@@ -258,12 +273,16 @@ function RunCard({ run, dry, now }: { run: Run; dry: boolean; now: number }) {
       )}
       {open && (
         <div className="h-56 border-t border-border">
-          {tab === 'steps' ? (
+          {tab === 'summary' && ended ? (
+            <div className="h-full overflow-y-auto">
+              <RunSummary run={run} />
+            </div>
+          ) : tab === 'log' ? (
+            <LiveLog run={run} />
+          ) : (
             <div className="h-full overflow-y-auto">
               <StepTimeline run={run} now={now} />
             </div>
-          ) : (
-            <LiveLog run={run} />
           )}
         </div>
       )}
@@ -307,6 +326,7 @@ export function RunPanel() {
       {/* keyed by run so a new run opens fresh on the Steps tab */}
       {visible && <RunCard key={run.id} run={run} dry={dry} now={now} />}
       <HumanInputPanel />
+      <RunCompare />
     </>
   )
 }
