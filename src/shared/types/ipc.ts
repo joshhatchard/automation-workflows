@@ -1,4 +1,10 @@
-import type { AiSettings, BuildWorkflowRequest, ProviderId, ProviderStatus } from './ai'
+import type {
+  AiSettings,
+  BuildWorkflowRequest,
+  ModelOption,
+  ProviderId,
+  ProviderStatus
+} from './ai'
 import type { Artifact, ArtifactQuery } from './artifact'
 import type { ArtifactId, McpServerId, NodeId, RunId, SkillId, ToolId, WorkflowId } from './ids'
 import type { Run, RunEvent, RunSummary, StartRunOptions } from './run'
@@ -78,11 +84,18 @@ export interface AppApi {
     /** Draft (or revise) a workflow with the connected AI. Not saved until the user saves it. */
     buildWorkflow(req: BuildWorkflowRequest): Promise<{ workflow: Workflow; notes: string }>
     testProvider(id: ProviderId): Promise<{ ok: boolean; message: string }>
+    /** Models to offer in the inspector's dropdown for this provider. */
+    models(id: ProviderId): Promise<ModelOption[]>
   }
   app: {
     version(): Promise<string>
     dataDir(): Promise<string>
     openExternal(url: string): Promise<void>
+    /**
+     * Dock / taskbar badge: how many runs are waiting for the user. 0 clears it.
+     * macOS and Linux show the number; Windows flashes the taskbar button instead.
+     */
+    setBadge(count: number): Promise<void>
   }
 }
 
@@ -116,7 +129,8 @@ export const API_CHANNELS = {
     'setSettings',
     'setAnthropicKey',
     'buildWorkflow',
-    'testProvider'
+    'testProvider',
+    'models'
   ],
-  app: ['version', 'dataDir', 'openExternal']
+  app: ['version', 'dataDir', 'openExternal', 'setBadge']
 } as const satisfies { [G in ApiGroup]: readonly Exclude<keyof AppApi[G], 'onEvent'>[] }

@@ -101,12 +101,14 @@ export function createMockApi(
       setSettings: async (p) => ({ defaultProvider: 'mock', anthropicKeySet: false, ...p }),
       setAnthropicKey: async () => ({ defaultProvider: 'mock', anthropicKeySet: false }),
       buildWorkflow: nope,
-      testProvider: async () => ({ ok: true, message: 'Mock' })
+      testProvider: async () => ({ ok: true, message: 'Mock' }),
+      models: async () => [{ id: '', label: 'Default' }]
     },
     app: {
       version: async () => '0.0.0-test',
       dataDir: async () => '/tmp/flowboard',
-      openExternal: async () => {}
+      openExternal: async () => {},
+      setBadge: async () => {}
     }
   }
 }

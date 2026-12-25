@@ -1,0 +1,13 @@
+{"type":"thread.started","thread_id":"th_1"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"reasoning","text":"**Planning** look at the folder first"}}
+{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"bash -lc ls","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"bash -lc ls","aggregated_output":"notes.md\n","exit_code":0,"status":"completed"}}
+{"type":"item.started","item":{"id":"item_2","type":"web_search","query":"reel hooks"}}
+{"type":"item.completed","item":{"id":"item_2","type":"web_search","query":"reel hooks"}}
+{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"Writing the script now."}}
+{"type":"item.completed","item":{"id":"item_4","type":"file_change","changes":[{"path":"script.md","kind":"add"}],"status":"completed"}}
+{"type":"item.started","item":{"id":"item_5","type":"mcp_tool_call","server":"notion","tool":"search","arguments":{"q":"ideas"},"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_5","type":"mcp_tool_call","server":"notion","tool":"search","arguments":{"q":"ideas"},"result":{"content":[{"type":"text","text":"3 pages"}]},"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_6","type":"agent_message","text":"Saved the script to script.md."}}
+{"type":"turn.completed","usage":{"input_tokens":24763,"cached_input_tokens":24448,"output_tokens":122,"reasoning_output_tokens":0}}
