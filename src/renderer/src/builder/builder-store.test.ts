@@ -140,6 +140,22 @@ describe('builder store', () => {
     expect(useBuilderStore.getState().busy).toBe(false)
   })
 
+  it('points a request at one selected step', async () => {
+    await useWorkflowStore.getState().create()
+    useWorkflowStore.getState().update((wf) => addsAgent(wf))
+    await useWorkflowStore.getState().save()
+    const step = useWorkflowStore.getState().workflow!.nodes[1]!
+    await useBuilderStore.getState().send('use sonnet', step.id)
+    expect(buildCalls[0]!.prompt).toBe(
+      `About the selected step "Write hooks" (key: ${step.key}). Change only this step unless I say otherwise.\n\nuse sonnet`
+    )
+    expect(useBuilderStore.getState().messages[0]).toMatchObject({
+      role: 'user',
+      text: 'use sonnet',
+      about: 'Write hooks'
+    })
+  })
+
   it('says so when the answer changes nothing', async () => {
     nextBuild = (b) => b
     await useWorkflowStore.getState().create()
