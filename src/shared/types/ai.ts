@@ -1,4 +1,6 @@
 import type { SkillId, ToolId } from './ids'
+import type { CustomToolSpec, Skill } from './tools'
+import type { Workflow } from './workflow'
 
 /**
  * AI provider adapter contract.
@@ -163,4 +165,18 @@ export interface BuildWorkflowRequest {
   /** Skills and tools the AI may reference in the workflow it designs. */
   availableSkillIds?: SkillId[]
   availableToolIds?: ToolId[]
+}
+
+/**
+ * What "Build with AI" sends back. Nothing here is saved yet: the user sees it
+ * as a preview and Apply saves the new skills and tools, then the workflow.
+ */
+export interface BuildWorkflowResult {
+  workflow: Workflow
+  /** Plain-words summary for the chat (first line), then anything that was fixed up. */
+  notes: string
+  /** Skills the change needs that don't exist yet. The workflow already refers to their ids. */
+  newSkills?: Skill[]
+  /** Custom tools the change needs that don't exist yet. The workflow already refers to their ids. */
+  newTools?: CustomToolSpec[]
 }

@@ -1,0 +1,4 @@
+{
+  "summary": "This failed because Claude Code isn't installed or signed in on this computer, not because of the workflow. Install Claude Code, sign in once in Terminal, then press Retry on the step.",
+  "ops": []
+}
