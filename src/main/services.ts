@@ -50,6 +50,8 @@ export interface RunStore {
   delete(id: RunId): Promise<void>
   /** Runs left 'running'/'waiting' by a crash or quit; the engine marks them on boot. */
   listUnfinished(): Promise<Run[]>
+  /** Write any debounced saves now (called on quit). */
+  flush(): Promise<void>
 }
 
 export interface ArtifactOwner {

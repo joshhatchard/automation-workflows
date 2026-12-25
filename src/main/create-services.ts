@@ -15,7 +15,13 @@ export interface SecretBox {
 }
 
 /** Wire every service. Pure Node: no Electron imports, so tests can call it. */
-export function createServices(root: string, secrets: SecretBox): Services {
+export type AppServices = Services & {
+  /** Concrete stores, for storage housekeeping (pruning) that isn't on the interfaces. */
+  runStore: JsonRunStore
+  artifactStore: FsArtifactStore
+}
+
+export function createServices(root: string, secrets: SecretBox): AppServices {
   const p = dataPaths(root)
   const workflows = new JsonWorkflowStore(p.workflows)
   const runs = new JsonRunStore(p.runs)
@@ -29,5 +35,17 @@ export function createServices(root: string, secrets: SecretBox): Services {
   const skills = new FolderSkillStore(p.skills)
   const engine = new DagRunEngine({ runs, artifacts, tools, skills, providers, workRoot: p.work })
   const builder = new AiWorkflowBuilder({ providers, tools, skills })
-  return { dataDir: root, workflows, runs, artifacts, providers, builder, tools, skills, engine }
+  return {
+    dataDir: root,
+    workflows,
+    runs,
+    artifacts,
+    providers,
+    builder,
+    tools,
+    skills,
+    engine,
+    runStore: runs,
+    artifactStore: artifacts
+  }
 }

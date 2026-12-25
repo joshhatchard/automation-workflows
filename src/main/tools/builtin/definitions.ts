@@ -11,7 +11,10 @@ export const BUILTIN_TOOL_DEFS: Record<BuiltinToolId, Omit<ToolDefinition, 'avai
     source: 'builtin',
     inputSchema: {
       type: 'object',
-      properties: { query: { type: 'string' }, limit: { type: 'number' } },
+      properties: {
+        query: { type: 'string' },
+        limit: { type: 'number', description: 'How many results (default 8, most 25).' }
+      },
       required: ['query']
     }
   },
@@ -21,7 +24,17 @@ export const BUILTIN_TOOL_DEFS: Record<BuiltinToolId, Omit<ToolDefinition, 'avai
     description: 'Download a web page and return its readable text.',
     category: 'web',
     source: 'builtin',
-    inputSchema: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] }
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string' },
+        maxChars: {
+          type: 'number',
+          description: 'Most characters of text to return (default 40,000).'
+        }
+      },
+      required: ['url']
+    }
   },
   file_read: {
     id: 'file_read',
@@ -49,7 +62,13 @@ export const BUILTIN_TOOL_DEFS: Record<BuiltinToolId, Omit<ToolDefinition, 'avai
     description: 'Download a video from a link (needs yt-dlp installed).',
     category: 'media',
     source: 'builtin',
-    inputSchema: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] }
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', description: 'A video link (TikTok, Instagram, YouTube, …).' },
+        urls: { type: 'array', items: { type: 'string' }, description: 'Several links at once.' }
+      }
+    }
   },
   video_frames: {
     id: 'video_frames',
@@ -61,9 +80,23 @@ export const BUILTIN_TOOL_DEFS: Record<BuiltinToolId, Omit<ToolDefinition, 'avai
     inputSchema: {
       type: 'object',
       properties: {
-        urls: { type: 'array', items: { type: 'string' } },
-        everySeconds: { type: 'number' },
-        maxFrames: { type: 'number' }
+        urls: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Video links or file paths (in this run’s folder, or full paths).'
+        },
+        mode: {
+          type: 'string',
+          enum: ['interval', 'scene'],
+          description: 'interval = one frame every N seconds; scene = one frame per cut.'
+        },
+        everySeconds: { type: 'number', description: 'Seconds between frames (default 2).' },
+        sceneThreshold: {
+          type: 'number',
+          description: '0.05–0.9, lower = more cuts (default 0.3).'
+        },
+        maxFrames: { type: 'number', description: 'Most frames per video (default 30).' },
+        width: { type: 'number', description: 'Frame width in pixels (default 720).' }
       },
       required: ['urls']
     }

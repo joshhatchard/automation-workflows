@@ -8,12 +8,24 @@ import { RunPanel } from '@/run/RunPanel'
 import { SettingsView } from '@/settings/SettingsView'
 import { subscribeToRunEvents } from '@/store/run-store'
 import { useUiStore } from '@/store/ui-store'
+import { useWorkflowStore } from '@/store/workflow-store'
 import { Sidebar } from './Sidebar'
+import { Toasts } from './Toasts'
 import { TopBar } from './TopBar'
+import { useShortcuts } from './useShortcuts'
+import { Welcome } from './Welcome'
 
 export function App() {
   const { view, rightPanel } = useUiStore()
+  const workflow = useWorkflowStore((s) => s.workflow)
+  useShortcuts()
   useEffect(() => subscribeToRunEvents(), [])
+  useEffect(() => {
+    void useWorkflowStore.getState().restoreLast()
+  }, [])
+  useEffect(() => {
+    document.title = workflow ? `${workflow.name} · Flowboard` : 'Flowboard'
+  }, [workflow?.name, workflow])
 
   return (
     <ReactFlowProvider>
@@ -25,10 +37,16 @@ export function App() {
               <TopBar />
               <div className="flex min-h-0 flex-1">
                 <div className="relative min-w-0 flex-1 bg-canvas">
-                  <Canvas />
-                  <RunPanel />
+                  {workflow ? (
+                    <>
+                      <Canvas />
+                      <RunPanel />
+                    </>
+                  ) : (
+                    <Welcome />
+                  )}
                 </div>
-                {rightPanel !== 'none' && (
+                {rightPanel !== 'none' && (workflow || rightPanel === 'builder') && (
                   <aside className="w-80 shrink-0 overflow-y-auto border-l border-border bg-panel">
                     {rightPanel === 'builder' ? <BuilderPanel /> : <Inspector />}
                   </aside>
@@ -42,6 +60,7 @@ export function App() {
           )}
         </main>
       </div>
+      <Toasts />
     </ReactFlowProvider>
   )
 }
