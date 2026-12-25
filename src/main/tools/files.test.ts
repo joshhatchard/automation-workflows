@@ -44,3 +44,29 @@ describe('file tools', () => {
     expect(safeFileName('...')).toBe('file.txt')
   })
 })
+
+describe('linksFrom', () => {
+  it('pulls links out of picked human options, JSON text and objects', async () => {
+    const { linksFrom } = await import('./input')
+    const picked =
+      '["Morning routine reel — https://www.instagram.com/reel/abc/", "Desk setup — https://tiktok.com/@a/video/1?x=2."]'
+    expect(linksFrom(picked)).toEqual([
+      'https://www.instagram.com/reel/abc/',
+      'https://tiktok.com/@a/video/1?x=2'
+    ])
+    expect(
+      linksFrom([
+        { title: 'A', url: 'https://a.test/1' },
+        { name: 'B', link: 'https://b.test' }
+      ])
+    ).toEqual(['https://a.test/1', 'https://b.test'])
+    expect(
+      linksFrom('Picked: Clip one — https://x.test/1\nPicked: Clip two (https://x.test/2)')
+    ).toEqual(['https://x.test/1', 'https://x.test/2'])
+    expect(linksFrom('clips/one.mp4\n- clips/two.mp4', true)).toEqual([
+      'clips/one.mp4',
+      'clips/two.mp4'
+    ])
+    expect(linksFrom('no links here')).toEqual([])
+  })
+})

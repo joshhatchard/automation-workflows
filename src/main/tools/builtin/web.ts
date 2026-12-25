@@ -1,6 +1,6 @@
 import type { ToolHandler, ToolResult } from '@shared/types'
 import { decodeEntities, extractTitle, htmlToText } from '../html-text'
-import { asObject, num, str } from '../input'
+import { asObject, extractUrls, num, str } from '../input'
 import { BUILTIN_TOOL_DEFS } from './definitions'
 import { readCapped, USER_AGENT, withTimeout, type BuiltinDeps } from './deps'
 
@@ -9,6 +9,8 @@ const DEFAULT_MAX_CHARS = 40_000
 
 export function parseHttpUrl(raw: string | undefined): URL {
   if (!raw) throw new Error('Give a link to fetch.')
+  // Accept a picked option like "Title — https://…" or a sentence with a link in it.
+  if (/\s/.test(raw.trim())) raw = extractUrls(raw)[0] ?? raw
   let u: URL
   try {
     u = new URL(/^[a-z]+:\/\//i.test(raw.trim()) ? raw.trim() : `https://${raw.trim()}`)

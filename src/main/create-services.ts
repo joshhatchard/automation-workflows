@@ -4,7 +4,13 @@ import { DagRunEngine } from './engine'
 import { dataPaths } from './paths'
 import type { Services } from './services'
 import { FolderSkillStore } from './skills'
-import { FsArtifactStore, JsonRunStore, JsonSettingsStore, JsonWorkflowStore } from './storage'
+import {
+  FsArtifactStore,
+  JsonRunStore,
+  JsonSettingsStore,
+  JsonVersionStore,
+  JsonWorkflowStore
+} from './storage'
 import { DefaultToolRegistry } from './tools'
 import { join } from 'node:path'
 import type { AiSettings } from '@shared/types'
@@ -26,6 +32,7 @@ export function createServices(root: string, secrets: SecretBox): AppServices {
   const workflows = new JsonWorkflowStore(p.workflows)
   const runs = new JsonRunStore(p.runs)
   const artifacts = new FsArtifactStore(p.artifacts)
+  const versions = new JsonVersionStore(p.versions)
   const settings = new JsonSettingsStore<AiSettings>(
     join(p.settings, 'ai.json'),
     DEFAULT_AI_SETTINGS
@@ -40,6 +47,7 @@ export function createServices(root: string, secrets: SecretBox): AppServices {
     workflows,
     runs,
     artifacts,
+    versions,
     providers,
     builder,
     tools,

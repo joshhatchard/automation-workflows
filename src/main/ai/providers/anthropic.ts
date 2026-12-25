@@ -19,7 +19,7 @@ import type {
   ProviderTestResult,
   ToolCallExecutor
 } from '@shared/types'
-import { parseJsonAnswer } from '../shared'
+import { parseJsonAnswer, toolNames } from '../shared'
 
 /**
  * Anthropic API with the user's own key (kept by main in safeStorage).
@@ -116,18 +116,6 @@ export interface AnthropicDeps {
 }
 
 const NO_KEY = 'No Anthropic API key saved. Add one in Settings.'
-
-/** Anthropic tool names must match ^[a-zA-Z0-9_-]{1,64}$; our ids can hold ':' (MCP tools). */
-export function toolNames(ids: string[]): Map<string, string> {
-  const byName = new Map<string, string>()
-  for (const id of ids) {
-    const base = id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60) || 'tool'
-    let name = base
-    for (let i = 2; byName.has(name); i++) name = `${base}_${i}`
-    byName.set(name, id)
-  }
-  return byName
-}
 
 export function estimateCost(
   model: string,

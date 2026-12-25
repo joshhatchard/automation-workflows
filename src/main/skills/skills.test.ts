@@ -141,3 +141,28 @@ describe('FolderSkillStore', () => {
     expect(skillIdFrom('***')).toBe('skill')
   })
 })
+
+describe('built-in skills', () => {
+  it('have valid, unique Claude Code ids and a description saying when to use them', () => {
+    const ids = BUILTIN_SKILLS.map((b) => b.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const b of BUILTIN_SKILLS) {
+      expect(b.id).toMatch(/^[a-z0-9][a-z0-9-]{0,63}$/)
+      expect(b.description).toMatch(/Use when/)
+      expect(b.body.startsWith('# ')).toBe(true)
+    }
+  })
+
+  it('adds skills shipped in a later version without bringing back deleted ones', async () => {
+    const dir = await tmp()
+    await writeFile(
+      join(dir, '.flowboard-seeded.json'),
+      JSON.stringify(['hook-writing', 'short-form-scripting', 'reel-breakdown'])
+    )
+    const ids = (await new FolderSkillStore(dir).list()).map((s) => s.id)
+    expect(ids).not.toContain('hook-writing')
+    expect(ids).toEqual(
+      expect.arrayContaining(['caption-writing', 'competitor-research', 'video-frame-analysis'])
+    )
+  })
+})
