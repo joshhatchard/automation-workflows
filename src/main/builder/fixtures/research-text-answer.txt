@@ -1,0 +1,17 @@
+Sure! Here's the workflow change:
+
+```json
+{
+  "summary": "Built a research workflow that searches Reddit for problems design students mention and ranks them.",
+  "ops": [
+    {"op": "setMeta", "name": "Design student problems", "icon": "🔎", "description": null},
+    {"op": "updateNode", "key": "start", "label": null, "config": {"inputs": [{"key": "topic", "label": "Who to research", "type": "text", "required": true, "defaultValue": "design students"}]}},
+    {"op": "addNode", "kind": "agent", "key": "search_reddit", "label": "Search Reddit", "after": "start", "description": null,
+     "config": {"instructions": "Search Reddit for posts where {{trigger.topic}} complain about a problem. Collect 30 quotes with links.", "model": "sonnet", "tools": ["Web search", "Fetch web page"], "outputFormat": "markdown", "jsonSchema": null}},
+    {"op": "addNode", "kind": "agent", "key": "rank_problems", "label": "Rank the problems", "after": "search_reddit",
+     "config": {"instructions": "Group the quotes into problems. Rank them by how often and how strongly they come up. For each: a name, how many posts, and 2 quotes.", "model": {"model": "sonnet"}, "outputFormat": "markdown", "saveAs": "ranked-problems.md"}}
+  ]
+}
+```
+
+Let me know if you want changes!

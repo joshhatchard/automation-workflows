@@ -1,2 +1,6 @@
 export { DefaultProviderRegistry, DEFAULT_AI_SETTINGS } from './registry'
 export { MockProvider, exampleFromSchema } from './providers/mock'
+export { ClaudeCodeProvider } from './providers/claude-code'
+export { CodexProvider } from './providers/codex'
+export { AnthropicProvider, DEFAULT_ANTHROPIC_MODEL } from './providers/anthropic'
+export { findBinary } from './cli/find-binary'
