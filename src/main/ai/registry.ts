@@ -8,6 +8,7 @@ import type {
 } from '@shared/types'
 import type { KeyValueStore, ProviderRegistry } from '../services'
 import { LocalToolBridge, type ToolBridge } from './bridge/tool-bridge'
+import { ApiKeyFallback } from './fallback'
 import { AnthropicProvider } from './providers/anthropic'
 import { ClaudeCodeProvider } from './providers/claude-code'
 import { CodexProvider } from './providers/codex'
@@ -40,10 +41,15 @@ export class DefaultProviderRegistry implements ProviderRegistry {
   ) {
     const getSettings = (): Promise<AiSettings> => this.settings.get()
     const bridge = this.bridge
+    const anthropic = new AnthropicProvider({ getKey: () => this.getAnthropicKey() })
+    const fallbackDeps = {
+      getSettings,
+      hasKey: async () => !!(await this.getAnthropicKey())
+    }
     const list = providers ?? [
-      new ClaudeCodeProvider({ getSettings, bridge }),
-      new CodexProvider({ getSettings, bridge }),
-      new AnthropicProvider({ getKey: () => this.getAnthropicKey() }),
+      new ApiKeyFallback(new ClaudeCodeProvider({ getSettings, bridge }), anthropic, fallbackDeps),
+      new ApiKeyFallback(new CodexProvider({ getSettings, bridge }), anthropic, fallbackDeps),
+      anthropic,
       new MockProvider(60)
     ]
     this.providers = new Map(list.map((p) => [p.id, p]))

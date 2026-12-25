@@ -1,4 +1,4 @@
-import type { AiToolSpec } from '@shared/types'
+import type { AiSkill, AiToolSpec } from '@shared/types'
 
 /** Our built-in tool ids that a CLI agent can do with its own built-in tools. */
 export const CLAUDE_CODE_TOOL_MAP: Record<string, string[]> = {
@@ -98,4 +98,29 @@ export function toolNames(ids: string[], maxLength = 60): Map<string, string> {
     byName.set(name, id)
   }
   return byName
+}
+
+/** The skills block providers without native skills add to the system prompt (same shape the engine used). */
+export function inlineSkills(
+  system: string | undefined,
+  skills: AiSkill[] | undefined
+): string | undefined {
+  if (!skills?.length) return system
+  const block = `# Skills\n\n${skills.map((s) => `## ${s.name}\n\n${s.instructions.trim()}`).join('\n\n')}`
+  return [system?.trim(), block].filter(Boolean).join('\n\n')
+}
+
+/** Folder/skill name Claude Code accepts: lowercase letters, digits and hyphens. */
+export function skillSlug(name: string, taken: Set<string>): string {
+  const base =
+    name
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 50) || 'skill'
+  let slug = base
+  for (let i = 2; taken.has(slug); i++) slug = `${base}-${i}`
+  taken.add(slug)
+  return slug
 }
