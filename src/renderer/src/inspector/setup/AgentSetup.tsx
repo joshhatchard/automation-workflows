@@ -1,37 +1,17 @@
-import { useMemo } from 'react'
-import type { AgentConfig, AgentNode, ProviderId, ToolDefinition } from '@shared/types'
+import type { AgentConfig, AgentNode, ToolDefinition } from '@shared/types'
 import { useCatalogStore } from '../catalog-store'
 import { TemplateEditor } from '../TemplateEditor'
 import { useNodeEdit } from '../use-node-edit'
-import { Checkbox, Chip, Field, Notice, Section, Select, TextInput } from '../ui'
+import { Checkbox, Chip, Field, Section, Select, TextInput } from '../ui'
 import { JsonSchemaEditor } from './JsonSchemaEditor'
-import { ModelPicker } from './ModelPicker'
-
-const PROVIDER_FALLBACK: { id: ProviderId; label: string }[] = [
-  { id: 'claude-code', label: 'Claude Code' },
-  { id: 'codex', label: 'Codex' },
-  { id: 'anthropic', label: 'Anthropic API' },
-  { id: 'mock', label: 'Dry run (no AI)' }
-]
+import { ModelRefEditor } from './ModelRefEditor'
+import { WorkflowDefaultModel } from './WorkflowDefaultModel'
 
 export function AgentSetup({ node }: { node: AgentNode }) {
   const { setConfig } = useNodeEdit(node.id)
   const set = (p: Partial<AgentConfig>) => setConfig(p)
   const c = node.config
-  const { providers, skills, tools } = useCatalogStore()
-
-  const providerOptions = useMemo(() => {
-    const list = providers.length
-      ? providers.map((p) => ({
-          id: p.id,
-          label: p.available ? p.label : `${p.label} (${p.reason ?? 'not available'})`
-        }))
-      : PROVIDER_FALLBACK
-    if (!list.some((p) => p.id === c.model.provider))
-      list.push({ id: c.model.provider, label: c.model.provider })
-    return list
-  }, [providers, c.model.provider])
-  const current = providers.find((p) => p.id === c.model.provider)
+  const { skills, tools } = useCatalogStore()
 
   return (
     <>
@@ -58,30 +38,13 @@ export function AgentSetup({ node }: { node: AgentNode }) {
       </Section>
 
       <Section title="Model">
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="Runs on" htmlFor="insp-provider">
-            <Select
-              id="insp-provider"
-              value={c.model.provider}
-              onChange={(e) =>
-                set({ model: { provider: e.target.value as ProviderId, model: undefined } })
-              }
-            >
-              {providerOptions.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <ModelPicker
-            model={c.model}
-            onChange={(model) => set({ model: { ...c.model, model } })}
-          />
-        </div>
-        {current && !current.available && (
-          <Notice tone="warning">{current.reason ?? `${current.label} isn’t available.`}</Notice>
-        )}
+        <ModelRefEditor
+          idPrefix="insp"
+          value={c.model}
+          inheritLabel="Workflow default"
+          onChange={(model) => set({ model })}
+        />
+        {c.model.inherit && <WorkflowDefaultModel />}
         <Field
           label="Most turns"
           htmlFor="insp-turns"
