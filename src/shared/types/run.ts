@@ -80,6 +80,8 @@ export interface Run {
   nodes: Record<NodeId, NodeRunState>
   error?: string
   trigger: 'manual' | 'schedule' | 'webhook'
+  /** Set when this run only tested one step (see StartRunOptions.testNodeId). */
+  testNodeId?: NodeId
 }
 
 export interface RunSummary {
@@ -98,6 +100,14 @@ export interface StartRunOptions {
   reuseRunId?: RunId
   /** Swap every agent's provider for the offline mock: no AI calls, no cost. */
   dryRun?: boolean
+  /**
+   * Test one step on its own: only this step runs, every other step is skipped.
+   * Its earlier steps are filled in from `sampleOutputs` (by step key), else from
+   * `reuseRunId`'s outputs, else left empty. The run records `testNodeId`.
+   */
+  testNodeId?: NodeId
+  /** Stand-in results for earlier steps when testing a step, keyed by step key. */
+  sampleOutputs?: Record<string, NodeOutput>
 }
 
 /** Streamed from main to renderer on the runs:event channel. */
