@@ -125,6 +125,8 @@ export function buildReelsWorkflow(): Workflow {
     })
   )
 
+  frames.continueOnError = true // needs ffmpeg (and yt-dlp for page links); the hooks step works without frames
+
   const hooks = take(
     createNode('agent', {
       label: 'Break down the hooks',
@@ -193,6 +195,8 @@ export function buildReelsWorkflow(): Workflow {
       config: { toolId: 'text_to_speech', params: { text: '{{steps.write_scripts.text}}' } }
     })
   )
+
+  voice.continueOnError = true // preview voice only; the content pack is saved either way
 
   const out = take(
     createNode('output', {

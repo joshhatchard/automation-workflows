@@ -119,7 +119,8 @@ export function createMockApi(
     app: {
       version: async () => '0.0.0-test',
       dataDir: async () => '/tmp/flowboard',
-      openExternal: async () => {}
+      openExternal: async () => {},
+      setBadge: async () => {}
     }
   }
 }

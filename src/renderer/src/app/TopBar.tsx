@@ -1,7 +1,7 @@
 import { Sparkles } from 'lucide-react'
 import { validateWorkflow } from '@shared/graph'
 import { Button } from '@/components/ui/button'
-import { RunControlsSlot } from '@/app/slots'
+import { RunControls } from '@/run/RunControls'
 import { useUiStore } from '@/store/ui-store'
 import { useWorkflowStore } from '@/store/workflow-store'
 import { AiStatus } from './AiStatus'
@@ -41,7 +41,7 @@ export function TopBar() {
       >
         <Sparkles size={13} /> Build with AI
       </Button>
-      {workflow && <RunControlsSlot />}
+      {workflow && <RunControls />}
     </header>
   )
 }

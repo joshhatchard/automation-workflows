@@ -49,7 +49,12 @@ app.whenReady().then(async () => {
       openPath: async (p) => void (await shell.openPath(p)),
       showItemInFolder: (p) => shell.showItemInFolder(p),
       openExternal: (u) => shell.openExternal(u),
-      fileUrl: (p) => pathToFileURL(p).toString()
+      fileUrl: (p) => pathToFileURL(p).toString(),
+      setBadge: (count) => {
+        app.setBadgeCount(count)
+        if (process.platform === 'win32')
+          for (const w of BrowserWindow.getAllWindows()) w.flashFrame(count > 0 && !w.isFocused())
+      }
     })
   )
   forwardRunEvents(

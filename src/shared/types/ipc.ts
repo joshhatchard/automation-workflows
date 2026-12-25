@@ -109,6 +109,11 @@ export interface AppApi {
     version(): Promise<string>
     dataDir(): Promise<string>
     openExternal(url: string): Promise<void>
+    /**
+     * Dock / taskbar badge: how many runs are waiting for the user. 0 clears it.
+     * macOS and Linux show the number; Windows flashes the taskbar button instead.
+     */
+    setBadge(count: number): Promise<void>
   }
 }
 
@@ -146,5 +151,5 @@ export const API_CHANNELS = {
     'models'
   ],
   versions: ['list', 'get', 'save', 'restore'],
-  app: ['version', 'dataDir', 'openExternal']
+  app: ['version', 'dataDir', 'openExternal', 'setBadge']
 } as const satisfies { [G in ApiGroup]: readonly Exclude<keyof AppApi[G], 'onEvent'>[] }
