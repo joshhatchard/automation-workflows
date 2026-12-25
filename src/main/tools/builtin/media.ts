@@ -3,7 +3,7 @@ import { extname, isAbsolute, join, relative } from 'node:path'
 import type { ArtifactRef, ToolContext, ToolHandler, ToolResult } from '@shared/types'
 import { tail } from '../exec'
 import { kindForFile, readRoot, resolveInside } from '../files'
-import { asObject, num, str, strList } from '../input'
+import { asObject, linksFrom, num, str } from '../input'
 import { BUILTIN_TOOL_DEFS } from './definitions'
 import { slug, toolDir, type BuiltinDeps } from './deps'
 
@@ -74,7 +74,7 @@ export function videoDownloadTool(deps: BuiltinDeps): ToolHandler {
     },
     async execute(input, ctx): Promise<ToolResult> {
       const o = asObject(input)
-      const urls = strList(o, 'urls').length ? strList(o, 'urls') : strList(o, 'url')
+      const urls = linksFrom([o.urls, o.url]).filter((u) => /^https?:\/\//i.test(u))
       if (!urls.length) return { ok: false, text: '', error: 'Give a video link.' }
       const dir = await toolDir(ctx, 'downloads')
       const artifacts: ArtifactRef[] = []
@@ -153,7 +153,7 @@ export function videoFramesTool(deps: BuiltinDeps): ToolHandler {
       if (!deps.bins.ffmpeg)
         return { ok: false, text: '', error: installHint('ffmpeg', deps.platform) }
       const o = asObject(input)
-      const sources = [...strList(o, 'urls'), ...strList(o, 'paths'), ...strList(o, 'url')]
+      const sources = linksFrom([o.urls, o.paths, o.url], true)
       if (!sources.length)
         return { ok: false, text: '', error: 'Give at least one video link or file.' }
       const opts: FrameOptions = {
