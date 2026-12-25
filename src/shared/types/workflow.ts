@@ -38,6 +38,12 @@ interface NodeBase<K extends NodeKind, C> {
   color?: string
   /** Disabled nodes are skipped during runs (their dependants still run). */
   disabled?: boolean
+  /**
+   * If this step fails (or its tool isn't installed), carry on: dependants run
+   * with this step's output empty instead of being skipped. For nice-to-have
+   * steps like frame extraction or a preview voiceover.
+   */
+  continueOnError?: boolean
   config: C
 }
 
