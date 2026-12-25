@@ -1,6 +1,6 @@
 import { createWorkflow, reId } from '@shared/factory'
 import { TEMPLATES, getTemplate } from '@shared/templates'
-import type { AppApi, Run, RunEvent, Workflow } from '@shared/types'
+import type { AppApi, Run, RunEvent, TriggerSettings, Workflow } from '@shared/types'
 
 /**
  * In-memory AppApi for renderer unit tests and component work without Electron.
@@ -13,6 +13,12 @@ export function createMockApi(
   const workflows = new Map((seed.workflows ?? []).map((w) => [w.id, w]))
   const runs = new Map((seed.runs ?? []).map((r) => [r.id, r]))
   const listeners = new Set<(e: RunEvent) => void>()
+  let triggerSettings: TriggerSettings = {
+    enabled: true,
+    keepRunningInBackground: true,
+    webhookHost: '127.0.0.1',
+    webhookPort: 47474
+  }
   const nope = async (): Promise<never> => {
     throw new Error('Not available in the mock api')
   }
@@ -103,6 +109,17 @@ export function createMockApi(
       buildWorkflow: nope,
       testProvider: async () => ({ ok: true, message: 'Mock' }),
       models: async () => [{ id: '', label: 'Default' }]
+    },
+    triggers: {
+      status: async () => ({
+        enabled: true,
+        schedules: [],
+        webhooks: [],
+        problems: [],
+        server: { listening: false, url: null }
+      }),
+      getSettings: async () => triggerSettings,
+      setSettings: async (p) => (triggerSettings = { ...triggerSettings, ...p })
     },
     app: {
       version: async () => '0.0.0-test',

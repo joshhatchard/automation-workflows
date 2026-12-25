@@ -1,5 +1,12 @@
-import type { Run, RunId, Workflow, WorkflowId } from '@shared/types'
-import type { KeyValueStore, WorkflowStore } from '../../services'
+import type {
+  Run,
+  RunId,
+  TriggerSettings,
+  TriggerStatus,
+  Workflow,
+  WorkflowId
+} from '@shared/types'
+import type { KeyValueStore, TriggerControl, WorkflowStore } from '../../services'
 import {
   engineTriggerHost,
   systemClock,
@@ -9,29 +16,13 @@ import {
 } from './manager'
 import { HOOKS_PREFIX, WebhookServer } from './webhook-server'
 
-export interface TriggerSettings {
-  /** Run schedules and listen for webhooks at all. */
-  enabled: boolean
-  /** Closing the last window keeps Flowboard in the menu bar / tray while triggers exist. */
-  keepRunningInBackground: boolean
-  /** 127.0.0.1 = this computer only. 0.0.0.0 lets other devices on the network call webhooks. */
-  webhookHost: string
-  webhookPort: number
-}
+export type { TriggerSettings, TriggerStatus }
 
 export const DEFAULT_TRIGGER_SETTINGS: TriggerSettings = {
   enabled: true,
   keepRunningInBackground: true,
   webhookHost: '127.0.0.1',
   webhookPort: 47474
-}
-
-export interface TriggerStatus {
-  enabled: boolean
-  schedules: { workflowId: WorkflowId; name: string; next: string }[]
-  webhooks: { workflowId: WorkflowId; name: string; url: string | null }[]
-  problems: { workflowId: WorkflowId; name: string; message: string }[]
-  server: { listening: boolean; url: string | null; error?: string }
 }
 
 interface EngineLike {
@@ -47,7 +38,7 @@ interface EngineLike {
  * workflow, syncs the TriggerManager, and runs the local webhook server only
  * while some workflow listens for one.
  */
-export class TriggerService {
+export class TriggerService implements TriggerControl {
   readonly manager: TriggerManager
   private server: WebhookServer | null = null
   private serverError: string | undefined
@@ -126,6 +117,10 @@ export class TriggerService {
     return this.manager.onEvent((e) =>
       fn({ ...e, name: this.names.get(e.workflowId) ?? 'A workflow' })
     )
+  }
+
+  getSettings(): Promise<TriggerSettings> {
+    return this.deps.settings.get()
   }
 
   get currentSettings(): TriggerSettings {
