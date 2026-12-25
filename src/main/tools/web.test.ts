@@ -104,3 +104,18 @@ describe('web_fetch', () => {
     expect(res.error).toMatch(/video\/mp4/)
   })
 })
+
+describe('web_fetch with a picked option', () => {
+  it('fetches the link inside "Title — url"', async () => {
+    const { fetch, calls } = fakeFetch(
+      () => new Response('ok', { headers: { 'content-type': 'text/plain' } })
+    )
+    const { ctx } = await makeCtx()
+    const res = await webFetchTool(deps(fetch)).execute(
+      { url: 'Best hooks guide — https://guide.test/hooks' },
+      ctx
+    )
+    expect(res.ok).toBe(true)
+    expect(calls[0]?.url).toBe('https://guide.test/hooks')
+  })
+})
