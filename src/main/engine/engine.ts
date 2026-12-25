@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { descendants, topoSort, validateWorkflow } from '@shared/graph'
+import { ancestors, descendants, topoSort, validateWorkflow } from '@shared/graph'
 import { newId, nowIso } from '@shared/ids'
 import { formatStats, stepStats } from '@shared/stats'
 import { renderParams, renderTemplate, type TemplateContext } from '@shared/template'
@@ -188,6 +188,41 @@ export class DagRunEngine implements RunEngine {
         const kept = clone(old)
         kept.logs = [...kept.logs, this.entry('info', 'Kept the output from an earlier run.')]
         run.nodes[n.id] = kept
+      }
+    }
+
+    // "Test this step": run only testNodeId. Its earlier steps are filled from the samples,
+    // else an earlier run's outputs, else left empty; every other step is skipped.
+    if (opts.testNodeId && run.nodes[opts.testNodeId]) {
+      run.testNodeId = opts.testNodeId
+      const before = new Set(ancestors(snapshot, opts.testNodeId))
+      for (const n of executable) {
+        if (n.id === opts.testNodeId) continue
+        const st = run.nodes[n.id]!
+        if (!before.has(n.id)) {
+          st.status = 'skipped'
+          st.logs.push(this.entry('info', 'Not part of this test.'))
+          continue
+        }
+        const sample = opts.sampleOutputs?.[n.key]
+        const old = prev?.nodes[n.id]
+        const kept = old?.status === 'succeeded' ? old.output : undefined
+        st.status = 'succeeded'
+        st.output = sample
+          ? { ...sample, artifacts: sample.artifacts ?? [] }
+          : kept
+            ? clone(kept)
+            : { text: '', artifacts: [] }
+        st.logs.push(
+          this.entry(
+            'info',
+            sample
+              ? 'Sample input for a test.'
+              : kept
+                ? 'Kept the output from an earlier run.'
+                : 'No sample given, so this was left empty.'
+          )
+        )
       }
     }
 
