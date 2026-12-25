@@ -222,3 +222,92 @@ describe('recorded answers: editing the reels template', () => {
     ).toBe(true)
   })
 })
+
+const fixRequest = (label: string, key: string, error: string, logs: string) =>
+  aboutStep(
+    label,
+    key,
+    `This step failed in the last run.\nError: ${error}\nLast log lines:\n${logs}\n\nFind the cause and change the workflow so it works. If changing the workflow can't fix it, make no changes and tell me what I need to do.`
+  )
+
+describe('recorded answers: explain and fix', () => {
+  it('explains without changing anything, even if the AI sends a change', async () => {
+    const base = buildReelsWorkflow()
+    const provider = new ScriptedProvider([fixture('reels-explain.json')])
+    const { workflow, notes } = await setup(provider).build(
+      {
+        prompt:
+          "Explain this workflow in plain words, one short line per step in the order it runs. Don't change anything.",
+        provider: 'claude-code'
+      },
+      base
+    )
+    expect(workflow.nodes).toEqual(base.nodes)
+    expect(workflow.edges).toEqual(base.edges)
+    expect(notes).toContain('8. Write scripts: turns them into short scripts.')
+    expect(provider.requests[0]!.system).toContain('Explain this workflow in plain words')
+  })
+
+  it('fixes a step that answered in the wrong shape', async () => {
+    const base = buildReelsWorkflow()
+    const provider = new ScriptedProvider([fixture('reels-fix-json.json')])
+    const { workflow } = await setup(provider).build(
+      {
+        prompt: fixRequest(
+          'Find similar viral reels',
+          'find_similar_viral_reels',
+          "The answer didn't match the JSON schema: reels is required.",
+          '[info] Searching the web\n[warn] Answer was not JSON'
+        ),
+        provider: 'claude-code'
+      },
+      base
+    )
+    const step = agent(workflow, 'find_similar_viral_reels')
+    expect(step.config.instructions).toMatch(/Answer only with the JSON object/)
+    expect(step.config.maxTurns).toBe(15)
+    expect(step.config.tools).toEqual(['web_search', 'web_fetch']) // untouched
+    expect(provider.requests[0]!.prompt).toContain("Error: The answer didn't match the JSON schema")
+  })
+
+  it('makes no change when the problem is outside the workflow', async () => {
+    const base = buildReelsWorkflow()
+    const { workflow, notes } = await setup(
+      new ScriptedProvider([fixture('reels-fix-not-fixable.json')])
+    ).build(
+      {
+        prompt: fixRequest('Write scripts', 'write_scripts', 'Claude Code not found on PATH', ''),
+        provider: 'claude-code'
+      },
+      base
+    )
+    expect(workflow.nodes).toEqual(base.nodes)
+    expect(notes).toMatch(/Install Claude Code/)
+  })
+})
+
+describe('dry run understands the panel’s requests', () => {
+  const dry = (prompt: string) =>
+    setup(new ScriptedProvider([])).build({ prompt, provider: 'mock' }, buildReelsWorkflow())
+
+  it('explains the workflow offline', async () => {
+    const { workflow, notes } = await dry(
+      "Explain this workflow in plain words. Don't change anything."
+    )
+    expect(notes.split('\n')[0]).toBe('“Viral reels to scripts” has 10 steps.')
+    expect(workflow.nodes).toHaveLength(11)
+  })
+
+  it('notes a selected-step request on that step instead of adding one', async () => {
+    const { workflow, notes } = await dry(aboutStep('Write scripts', 'write_scripts', 'use sonnet'))
+    expect(workflow.nodes).toHaveLength(11)
+    expect(byKey(workflow, 'write_scripts').description).toBe('Dry run note: use sonnet')
+    expect(notes).toMatch(/^Dry run: noted "use sonnet" on Write scripts/)
+  })
+
+  it('says a fix needs a real AI', async () => {
+    const { workflow, notes } = await dry(fixRequest('Write scripts', 'write_scripts', 'boom', ''))
+    expect(workflow.nodes).toHaveLength(11)
+    expect(notes).toMatch(/The error was: boom/)
+  })
+})
