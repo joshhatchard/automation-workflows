@@ -528,6 +528,84 @@ describe('DagRunEngine', () => {
     expect((await h.runs.get('r2'))!.status).toBe('waiting')
   })
 
+  it('follows only the connections whose condition is true', async () => {
+    await setup({
+      script: async function* () {
+        yield { type: 'done', text: '{"approved": false, "score": 4}' }
+      }
+    })
+    const wf = createWorkflow('Branch')
+    const start = wf.nodes[0]!
+    const judge = agent('Judge', { outputFormat: 'json' }, [start.key])
+    const publish = createNode('output', {
+      label: 'Publish',
+      takenKeys: ['judge'],
+      config: { template: 'publish {{input}}', fileName: 'publish.md' }
+    })
+    const afterPublish = createNode('output', {
+      label: 'After publish',
+      takenKeys: ['judge', 'publish'],
+      config: { fileName: 'after.md' }
+    })
+    const rework = createNode('output', {
+      label: 'Rework',
+      takenKeys: ['judge', 'publish', 'after_publish'],
+      config: { template: 'rework {{output}}', fileName: 'rework.md' }
+    })
+    const final = createNode('output', {
+      label: 'Final',
+      takenKeys: ['judge', 'publish', 'after_publish', 'rework'],
+      config: { fileName: 'final.md' }
+    })
+    judge.position = { x: 100, y: 0 }
+    publish.position = { x: 200, y: -100 }
+    afterPublish.position = { x: 300, y: -100 }
+    rework.position = { x: 200, y: 100 }
+    final.position = { x: 400, y: 0 }
+    wf.nodes.push(judge, publish, afterPublish, rework, final)
+    wf.edges.push(
+      createEdge(start.id, judge.id),
+      { ...createEdge(judge.id, publish.id), condition: '{{output.json.approved}}' },
+      createEdge(publish.id, afterPublish.id),
+      {
+        ...createEdge(judge.id, rework.id),
+        condition: 'not {{output.json.approved}} and {{output.json.score}} < 5'
+      },
+      createEdge(afterPublish.id, final.id),
+      createEdge(rework.id, final.id)
+    )
+    const run = await settle(await engine.start(wf))
+    expect(run.status).toBe('succeeded')
+    expect(run.nodes[publish.id]!.status).toBe('skipped')
+    expect(run.nodes[publish.id]!.error).toBeUndefined()
+    expect(run.nodes[publish.id]!.logs.at(-1)!.message).toContain('branch')
+    expect(run.nodes[afterPublish.id]!.status).toBe('skipped')
+    expect(run.nodes[rework.id]!.status).toBe('succeeded')
+    // Final joins both branches but only gets the one that ran.
+    expect(run.nodes[final.id]!.resolvedInput!.prompt).toBe('## Rework\n\nrework')
+  })
+
+  it('fails a step whose incoming condition is broken', async () => {
+    await setup()
+    const a = agent('A', { model: { provider: 'mock' } })
+    const out = createNode('output', { label: 'Out', takenKeys: ['a'] })
+    const { wf } = chain(a, out)
+    wf.edges[1]!.condition = '{{output.json.x} > 2'
+    const run = await settle(await engine.start(wf))
+    expect(run.status).toBe('failed')
+    expect(run.nodes[out.id]!.error).toBe(
+      'The condition after "A" can\'t be read: A {{ has no closing }}.'
+    )
+  })
+
+  it('logs time and cost when an agent finishes', async () => {
+    await setup()
+    const a = agent('Writer')
+    const run = await settle(await engine.start(chain(a).wf))
+    const last = run.nodes[a.id]!.logs.at(-1)!.message
+    expect(last).toMatch(/^Took \d+(\.\d)?m?s · \$0\.010 · 1 in \/ 2 out tokens$/)
+  })
+
   it('runs the reels template end to end as a dry run', async () => {
     await setup({
       tools: [

@@ -7,15 +7,23 @@ import type { HumanField, NodeId, NodeOutput, Run, WorkflowNode } from '@shared/
  * next one. No I/O here, so they are easy to test.
  */
 
-/** Template context for one node: every finished step by key, direct parents as {{input}}. */
-export function buildTemplateContext(run: Run, nodeId: NodeId, now?: string): TemplateContext {
+/**
+ * Template context for one node: every finished step by key, direct parents as {{input}}.
+ * `parents` narrows {{input}} to the connections that were taken (branches).
+ */
+export function buildTemplateContext(
+  run: Run,
+  nodeId: NodeId,
+  now?: string,
+  parents: NodeId[] = upstreamIds(run.workflow, nodeId)
+): TemplateContext {
   const wf = run.workflow
   const steps: TemplateContext['steps'] = {}
   for (const n of wf.nodes) {
     const out = run.nodes[n.id]?.output
     if (out && run.nodes[n.id]?.status === 'succeeded') steps[n.key] = { ...out, label: n.label }
   }
-  const inputKeys = upstreamIds(wf, nodeId)
+  const inputKeys = parents
     .map((id) => wf.nodes.find((n) => n.id === id))
     .filter((n): n is WorkflowNode => !!n && !!steps[n.key])
     .map((n) => n.key)
@@ -23,9 +31,13 @@ export function buildTemplateContext(run: Run, nodeId: NodeId, now?: string): Te
 }
 
 /** Direct upstream outputs keyed by node key (shown beside a human step's form). */
-export function upstreamOutputs(run: Run, nodeId: NodeId): Record<string, NodeOutput> {
+export function upstreamOutputs(
+  run: Run,
+  nodeId: NodeId,
+  parents: NodeId[] = upstreamIds(run.workflow, nodeId)
+): Record<string, NodeOutput> {
   const out: Record<string, NodeOutput> = {}
-  for (const id of upstreamIds(run.workflow, nodeId)) {
+  for (const id of parents) {
     const n = run.workflow.nodes.find((x) => x.id === id)
     const o = run.nodes[id]?.output
     if (n && o) out[n.key] = o
