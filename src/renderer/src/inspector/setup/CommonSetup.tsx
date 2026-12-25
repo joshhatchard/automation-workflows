@@ -78,12 +78,21 @@ export function CommonSetup({ node }: { node: WorkflowNode }) {
         </Field>
       )}
       {!isNote && node.kind !== 'trigger' && (
-        <Checkbox
-          label="Skip this step"
-          description="Skipped steps don’t run. Steps after them still do."
-          checked={!!node.disabled}
-          onChange={(v) => setNode({ disabled: v || undefined })}
-        />
+        <>
+          <Checkbox
+            label="Skip this step"
+            description="Skipped steps don’t run. Steps after them still do."
+            checked={!!node.disabled}
+            onChange={(v) => setNode({ disabled: v || undefined })}
+          />
+          <Checkbox
+            label="Keep going if this step fails"
+            description="Steps after it still run, with this step’s result left empty. Good for nice-to-have steps."
+            checked={!!node.continueOnError}
+            disabled={!!node.disabled}
+            onChange={(v) => setNode({ continueOnError: v || undefined })}
+          />
+        </>
       )}
     </Section>
   )
