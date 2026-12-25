@@ -9,6 +9,31 @@ export function focusPrompt(node: Pick<WorkflowNode, 'label' | 'key'>, text: str
   return `About the selected step "${node.label}" (key: ${node.key}). Change only this step unless I say otherwise.\n\n${text.trim()}`
 }
 
+/** "Explain this workflow": changes nothing; the answer is a line per step. */
+export const EXPLAIN_PROMPT =
+  "Explain this workflow in plain words, one short line per step in the order it runs. Don't change anything."
+
+/** How much of a failed step's log goes to the AI. */
+const LOG_LINES = 15
+const LOG_CHARS = 2000
+
+/** "Fix with AI": the failed step's error and its last log lines, about that step. */
+export function fixPrompt(
+  node: Pick<WorkflowNode, 'label' | 'key'>,
+  error: string,
+  logs: { level: string; message: string }[]
+): string {
+  const tail = logs
+    .slice(-LOG_LINES)
+    .map((l) => `[${l.level}] ${l.message}`)
+    .join('\n')
+    .slice(-LOG_CHARS)
+  return focusPrompt(
+    node,
+    `This step failed in the last run.\nError: ${error.trim() || 'no error message'}\nLast log lines:\n${tail}\n\nFind the cause and change the workflow so it works. If changing the workflow can't fix it, make no changes and tell me what I need to do.`
+  )
+}
+
 /** Starter prompts, by what the chat is pointed at. */
 export const STARTERS = {
   /** No workflow yet, or only the start step. */

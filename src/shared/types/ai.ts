@@ -1,4 +1,6 @@
 import type { SkillId, ToolId } from './ids'
+import type { CustomToolSpec, Skill } from './tools'
+import type { Workflow } from './workflow'
 
 /**
  * AI provider adapter contract.
@@ -12,6 +14,11 @@ export interface ModelRef {
   provider: ProviderId
   /** Provider-specific model name, e.g. "sonnet", "opus", "gpt-5-codex". Empty = provider default. */
   model?: string
+  /**
+   * True: ignore provider/model here and use the workflow's default
+   * (Workflow.defaultModel), else the app's (AiSettings). See resolveModelRef().
+   */
+  inherit?: boolean
 }
 
 export interface ProviderStatus {
@@ -40,7 +47,31 @@ export interface AiRequest {
   /** Working directory for CLI providers (the run's scratch folder). */
   cwd?: string
   maxTurns?: number
+  /**
+   * Skills for this step. When the engine sends them here instead of inlining
+   * them into `system`, each provider adds them itself: Claude Code as real
+   * skill folders it can load, the others inlined into the system prompt.
+   */
+  skills?: AiSkill[]
 }
+
+export interface AiSkill {
+  id: SkillId
+  name: string
+  description: string
+  /** SKILL.md body (markdown, without front matter). */
+  instructions: string
+  /** Folder holding SKILL.md and any files it refers to (imported skills). */
+  path?: string
+}
+
+/**
+ * Why a provider stopped. `usage_limit`: the user's Claude/ChatGPT plan limit
+ * is used up (the engine can pause the run until `retryAt`); `rate_limit`: too
+ * many requests right now; `not_signed_in`: the CLI needs signing in or the key
+ * was rejected.
+ */
+export type AiErrorCode = 'usage_limit' | 'rate_limit' | 'not_signed_in' | 'cancelled' | 'other'
 
 export interface AiToolSpec {
   id: ToolId
@@ -63,7 +94,12 @@ export type AiEvent =
   | { type: 'tool_result'; callId: string; ok: boolean; summary: string }
   | { type: 'usage'; usage: AiUsage }
   | { type: 'done'; text: string; json?: unknown; usage?: AiUsage }
-  | { type: 'error'; message: string }
+  | {
+      type: 'error'
+      message: string
+      code?: AiErrorCode
+      /** When it's worth trying again (ISO time), if known. */ retryAt?: string
+    }
 
 /**
  * Executes a tool call on behalf of a provider that does its own tool loop
@@ -111,6 +147,12 @@ export interface AiSettings {
   anthropicKeySet: boolean
   claudeCodePath?: string
   codexPath?: string
+  /**
+   * When Claude Code or Codex reports a plan usage limit, run the step again on
+   * the Anthropic API key (if one is saved) instead of stopping. Off by default
+   * because it costs money.
+   */
+  fallbackToApiKey?: boolean
 }
 
 /** Request to have the connected AI draft a whole workflow. */
@@ -123,4 +165,18 @@ export interface BuildWorkflowRequest {
   /** Skills and tools the AI may reference in the workflow it designs. */
   availableSkillIds?: SkillId[]
   availableToolIds?: ToolId[]
+}
+
+/**
+ * What "Build with AI" sends back. Nothing here is saved yet: the user sees it
+ * as a preview and Apply saves the new skills and tools, then the workflow.
+ */
+export interface BuildWorkflowResult {
+  workflow: Workflow
+  /** Plain-words summary for the chat (first line), then anything that was fixed up. */
+  notes: string
+  /** Skills the change needs that don't exist yet. The workflow already refers to their ids. */
+  newSkills?: Skill[]
+  /** Custom tools the change needs that don't exist yet. The workflow already refers to their ids. */
+  newTools?: CustomToolSpec[]
 }

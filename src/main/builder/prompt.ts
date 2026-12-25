@@ -81,7 +81,9 @@ Reply with JSON only: { "summary": string, "ops": Op[] }. Ops run in order:
 - In updateNode, config fields you send replace the old ones. Lists (tools, skills, fields, inputs) are replaced whole, so to add one, send the existing items plus the new one.
 - Models: a bare name such as "sonnet", "opus" or "haiku" is fine for claude-code and anthropic ("gpt-5-codex" style names for codex). Leave the provider as it is unless the user asks to switch.
 - When the request says it's about a selected step, change only that step (by its key) unless the user clearly asks for more. Requests like "this step" or "it" mean the selected step.
-- The summary is one or two short, plain sentences to the user saying what you changed, like "Added a caption writer after Hook finder that writes 3 captions." No jargon.`
+- A request that starts with "Explain this workflow in plain words" changes nothing: send "ops": [] and put the explanation in the summary, one short line per step in the order it runs ("1. Find reels: searches the web for …"), then one line on what you end up with.
+- A request that says "This step failed in the last run." comes with the error and recent log lines. Work out the most likely cause and change the workflow to fix it (instructions, input template, tool, params, output format or JSON schema, connections). If it can't be fixed by changing the workflow (a missing app, a sign-in, a network problem), send "ops": [] and say in the summary what the user needs to do.
+- Otherwise the summary is one or two short, plain sentences to the user saying what you changed, like "Added a caption writer after Hook finder that writes 3 captions." No jargon.`
 }
 
 /** The user turn: the request plus the current workflow in a compact, key-based form. */
