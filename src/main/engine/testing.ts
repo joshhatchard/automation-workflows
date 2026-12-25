@@ -59,6 +59,7 @@ export class MemoryRunStore implements RunStore {
   async delete(id: RunId): Promise<void> {
     this.runs.delete(id)
   }
+  async flush(): Promise<void> {}
   async listUnfinished(): Promise<Run[]> {
     return [...this.runs.values()]
       .filter((r) => ['queued', 'running', 'waiting'].includes(r.status))

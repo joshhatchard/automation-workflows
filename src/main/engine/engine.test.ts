@@ -489,7 +489,7 @@ describe('DagRunEngine', () => {
   it('swaps every agent to the offline mock for a dry run', async () => {
     await setup()
     const a = agent('Real')
-    const run = await settle(await engine.start(chain(a).wf, { dryRun: true } as never))
+    const run = await settle(await engine.start(chain(a).wf, { dryRun: true }))
     expect(run.status).toBe('succeeded')
     expect(h.scripted.requests).toHaveLength(0)
     expect(run.workflow.nodes.find((n) => n.id === a.id)).toMatchObject({
@@ -545,7 +545,7 @@ describe('DagRunEngine', () => {
     const runId = await engine.start(wf, {
       dryRun: true,
       triggerInputs: { references: 'https://www.instagram.com/reel/abc', niche: 'design students' }
-    } as never)
+    })
 
     let run = await settle(runId)
     expect(run.status).toBe('waiting')

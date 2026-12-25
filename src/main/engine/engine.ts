@@ -49,9 +49,6 @@ export interface DagRunEngineOptions {
   saveThrottleMs?: number
 }
 
-/** StartRunOptions plus fields added by interface PRs that may not be merged yet. */
-type StartOptions = StartRunOptions & { dryRun?: boolean }
-
 interface LiveRun {
   run: Run
   abort: AbortController
@@ -120,7 +117,7 @@ export class DagRunEngine implements RunEngine {
 
   // ---------------------------------------------------------------- public API
 
-  async start(workflow: Workflow, opts: StartOptions = {}): Promise<RunId> {
+  async start(workflow: Workflow, opts: StartRunOptions = {}): Promise<RunId> {
     const snapshot = clone(workflow)
     if (opts.dryRun) {
       for (const n of snapshot.nodes) if (n.kind === 'agent') n.config.model = { provider: 'mock' }
