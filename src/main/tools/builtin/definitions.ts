@@ -142,12 +142,40 @@ export const BUILTIN_TOOL_DEFS: Record<BuiltinToolId, Omit<ToolDefinition, 'avai
     }
   },
   honix_save_choices: {
-    id: 'honix_save_choices', name: 'Save script choices', description: 'Save approved and rejected Honix scripts.', category: 'data', source: 'builtin',
-    inputSchema: { type: 'object', properties: { choices: { type: 'array', items: { type: 'object' } } }, required: ['choices'] }
+    id: 'honix_save_choices',
+    name: 'Save script choices',
+    description: 'Save approved and rejected Honix scripts.',
+    category: 'data',
+    source: 'builtin',
+    inputSchema: {
+      type: 'object',
+      properties: { choices: { type: 'array', items: { type: 'object' } } },
+      required: ['choices']
+    }
   },
   honix_next_script: {
-    id: 'honix_next_script', name: 'Next approved script', description: 'Claim the oldest approved Honix script for building.', category: 'data', source: 'builtin',
+    id: 'honix_next_script',
+    name: 'Next approved script',
+    description: 'Claim the oldest approved Honix script for building.',
+    category: 'data',
+    source: 'builtin',
     inputSchema: { type: 'object', properties: {} }
+  },
+  honix_prepare_review: {
+    id: 'honix_prepare_review',
+    name: 'Prepare script review',
+    description: 'Join a script ranking to the full scripts for approval.',
+    category: 'data',
+    source: 'builtin',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        picks: { type: 'array', items: { type: 'object' } },
+        scripts: { type: 'array', items: { type: 'object' } },
+        count: { type: 'number' }
+      },
+      required: ['picks', 'scripts']
+    }
   },
   reel_engine_cast: {
     id: 'reel_engine_cast',

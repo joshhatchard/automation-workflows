@@ -59,6 +59,13 @@ function isEmpty(v: unknown): boolean {
 }
 
 function displayValue(v: unknown): string {
+  if (Array.isArray(v) && v.every((item) => item && typeof item === 'object' && 'status' in item))
+    return v
+      .map((item) => {
+        const choice = item as Record<string, unknown>
+        return `${choice.id}: ${choice.status}${choice.note ? ` (${choice.note})` : ''}\n${choice.script ?? ''}`
+      })
+      .join('\n\n')
   if (Array.isArray(v)) return v.map((x) => stringifyValue(x)).join(', ')
   if (typeof v === 'boolean') return v ? 'Yes' : 'No'
   return stringifyValue(v)
@@ -198,9 +205,26 @@ export function normaliseHumanValues(
       else {
         const choices = v as Record<string, unknown>[]
         const missing = (f.reviewOptions ?? []).filter(
-          (option) => !choices.some((choice) => choice.id === option.id && (choice.status === 'approved' || choice.status === 'rejected'))
+          (option) =>
+            !choices.some(
+              (choice) =>
+                choice.id === option.id &&
+                (choice.status === 'approved' || choice.status === 'rejected')
+            )
         )
-        if (missing.length) problems.push(`${f.label} is missing: ${missing.map((x) => x.title).join(', ')}.`)
+        if (missing.length)
+          problems.push(`${f.label} is missing: ${missing.map((x) => x.title).join(', ')}.`)
+        const ids = new Set<string>()
+        for (const choice of choices) {
+          const id = typeof choice.id === 'string' ? choice.id : ''
+          if (!id || !f.reviewOptions?.some((option) => option.id === id) || ids.has(id))
+            problems.push(`${f.label} has an invalid script choice.`)
+          ids.add(id)
+          if (typeof choice.script !== 'string' || !choice.script.trim())
+            problems.push(`${f.label} has an empty edited script.`)
+          if (choice.note !== undefined && typeof choice.note !== 'string')
+            problems.push(`${f.label} has an invalid note.`)
+        }
       }
     }
     if (f.type === 'confirm') {

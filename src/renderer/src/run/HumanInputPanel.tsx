@@ -46,20 +46,24 @@ function UpstreamOutput({ label, output }: { label: string; output: NodeOutput }
 /** The form itself, keyed by step so it resets when another step opens. */
 function HumanInputForm({
   request,
+  runId,
   node,
   showUpstream,
   upstreamLabels,
   onClose
 }: {
   request: HumanInputRequest
+  runId: string
   node?: WorkflowNode
   showUpstream: boolean
   upstreamLabels: Record<string, string>
   onClose(): void
 }) {
   const submit = useRunStore((s) => s.submitHumanInput)
-  const draftKey = `${request.nodeId}:${request.fields.map((field) => field.key).join(',')}`
-  const [values, setValues] = useState<FieldValues>(() => drafts.get(draftKey) ?? initialValues(request.fields))
+  const draftKey = `${runId}:${request.nodeId}:${request.fields.map((field) => field.key).join(',')}`
+  const [values, setValues] = useState<FieldValues>(
+    () => drafts.get(draftKey) ?? initialValues(request.fields)
+  )
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -165,6 +169,7 @@ export function HumanInputPanel() {
     <HumanInputForm
       key={`${target.runId}:${target.nodeId}`}
       request={state.humanRequest}
+      runId={target.runId}
       node={node}
       showUpstream={showUpstream}
       upstreamLabels={upstreamLabels}

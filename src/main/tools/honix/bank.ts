@@ -23,14 +23,6 @@ export interface HonixScript {
   reason?: string
 }
 
-/** How Honix comes into the story. Each finished reel moves on to the next, so reels in a row differ. */
-const STORY_SHAPES = [
-  'Brushed off. Around the middle someone suggests checking Honix. You brush it off with a bad reason, and that causes the disaster.',
-  'Too late. The disaster has already happened when someone asks, near the end, whether you checked Honix first. You have no answer.',
-  'They did it. Someone with a rival idea, doing better than you, mentions in passing that they checked Honix before they built anything. You act like you did too.',
-  'The lie. Early on someone asks if you checked Honix. You say yes. You did not, and keeping up the lie is what goes wrong.'
-]
-
 export interface Hook {
   url: string
   account: string
@@ -63,14 +55,23 @@ let scriptWrites = Promise.resolve()
 async function locked<T>(work: () => Promise<T>): Promise<T> {
   const previous = scriptWrites
   let release!: () => void
-  scriptWrites = new Promise<void>((resolve) => { release = resolve })
+  scriptWrites = new Promise<void>((resolve) => {
+    release = resolve
+  })
   await previous
-  try { return await work() } finally { release() }
+  try {
+    return await work()
+  } finally {
+    release()
+  }
 }
 export async function loadHonixScripts(dataDir: string): Promise<HonixScript[]> {
   return load<HonixScript>(choicesFile(dataDir))
 }
-export async function saveHonixChoices(dataDir: string, choices: unknown[]): Promise<HonixScript[]> {
+export async function saveHonixChoices(
+  dataDir: string,
+  choices: unknown[]
+): Promise<HonixScript[]> {
   return locked(async () => {
     const current = await loadHonixScripts(dataDir)
     const byId = new Map(current.map((entry) => [entry.id, entry]))
@@ -81,15 +82,46 @@ export async function saveHonixChoices(dataDir: string, choices: unknown[]): Pro
       const status = str(choice, 'status')
       if (!id || (status !== 'approved' && status !== 'rejected')) continue
       const prior = byId.get(id)
+      // A retry of the approval step must not turn a claimed or completed reel
+      // back into an approved one.
+      if (prior && ['building', 'built', 'failed'].includes(prior.status)) continue
       const topic = str(choice, 'topic') ?? prior?.topic ?? ''
       const script = str(choice, 'script') ?? prior?.script ?? ''
       const hook = str(choice, 'hook') ?? prior?.hook ?? ''
       if (!topic || !script) continue
-      byId.set(id, { id, topic, hook, script, status, note: str(choice, 'note') ?? '', createdAt: prior?.createdAt ?? now, updatedAt: now })
+      byId.set(id, {
+        id,
+        topic,
+        hook,
+        script,
+        status,
+        note: str(choice, 'note') ?? '',
+        createdAt: prior?.createdAt ?? now,
+        updatedAt: now
+      })
     }
     const next = [...byId.values()]
     await writeJsonFile(choicesFile(dataDir), { items: next })
     return next
+  })
+}
+
+export async function markHonixScript(
+  dataDir: string,
+  id: string,
+  status: 'built' | 'failed',
+  detail: { folder?: string; reason?: string } = {}
+): Promise<HonixScript | undefined> {
+  return locked(async () => {
+    const scripts = await loadHonixScripts(dataDir)
+    const entry = scripts.find((script) => script.id === id)
+    if (!entry) return undefined
+    entry.status = status
+    entry.updatedAt = new Date().toISOString()
+    if (detail.folder) entry.folder = detail.folder
+    if (detail.reason) entry.reason = detail.reason
+    await writeJsonFile(choicesFile(dataDir), { items: scripts })
+    return entry
   })
 }
 
@@ -109,7 +141,8 @@ export function hookBankTool(deps: HonixDeps): ToolHandler {
     definition: {
       ...BUILTIN_TOOL_DEFS.hook_bank,
       available: true,
-      outputDescription: 'The saved hooks, the topics already made and the story shape to use next.'
+      outputDescription:
+        'The saved hooks, topics already made, approved voice examples, and rejected notes.'
     },
     async execute(input, ctx): Promise<ToolResult> {
       const o = asObject(input)
@@ -135,6 +168,11 @@ export function hookBankTool(deps: HonixDeps): ToolHandler {
       if (added && !ctx.dryRun) await writeJsonFile(hookFile(deps.dataDir), { items: bank })
       const hooks = bank.slice(-HOOKS_SHOWN)
       const usedTopics = (await load<UsedTopic>(mapFile(deps.dataDir))).map((u) => u.topic)
+      const scripts = await loadHonixScripts(deps.dataDir)
+      const voice = scripts
+        .filter((script) => script.status === 'approved' || script.status === 'built')
+        .slice(-6)
+      const rejected = scripts.filter((script) => script.status === 'rejected').slice(-12)
       const text = [
         `Hooks (${added} new):`,
         ...hooks.map(
@@ -144,38 +182,119 @@ export function hookBankTool(deps: HonixDeps): ToolHandler {
         'Topics already made:',
         ...(usedTopics.length ? usedTopics.map((t) => `- ${t}`) : ['- none yet']),
         '',
-        `Story shape for this reel: ${STORY_SHAPES[usedTopics.length % STORY_SHAPES.length]}`
+        'Approved voice examples. Copy voice only, never subjects or lines:',
+        ...(voice.length ? voice.map((script) => `- ${script.script}`) : ['- none yet']),
+        '',
+        'Rejected scripts and notes. Avoid what the note calls out:',
+        ...(rejected.length
+          ? rejected.map((script) => `- ${script.note || script.script}`)
+          : ['- none yet'])
       ].join('\n')
-      return { ok: true, text, json: { added, hooks, usedTopics } }
+      return { ok: true, text, json: { added, hooks, usedTopics, voice, rejected } }
     }
   }
 }
 
 export function saveHonixChoicesTool(deps: HonixDeps): ToolHandler {
-  return { definition: { ...BUILTIN_TOOL_DEFS.honix_save_choices, available: true, outputDescription: 'Saved script choices.' }, async execute(input): Promise<ToolResult> {
-    const inputObject = asObject(input)
-    const choices = inputObject.choices
-    const source = Array.isArray(inputObject.scripts) ? inputObject.scripts.map(asObject) : []
-    const joined = (Array.isArray(choices) ? choices : []).map((raw) => {
-      const choice = asObject(raw)
-      const original = source.find((script) => str(script, 'id') === str(choice, 'id'))
-      return { ...(original ?? {}), ...choice }
-    })
-    const scripts = await saveHonixChoices(deps.dataDir, joined)
-    return { ok: true, text: scripts.length ? `Saved ${scripts.length} script choices.` : 'Nothing was added.', json: { scripts } }
-  } }
+  return {
+    definition: {
+      ...BUILTIN_TOOL_DEFS.honix_save_choices,
+      available: true,
+      outputDescription: 'Saved script choices.'
+    },
+    async execute(input): Promise<ToolResult> {
+      const inputObject = asObject(input)
+      const choices = inputObject.choices
+      const source = Array.isArray(inputObject.scripts) ? inputObject.scripts.map(asObject) : []
+      const joined = (Array.isArray(choices) ? choices : []).map((raw) => {
+        const choice = asObject(raw)
+        const original = source.find((script) => str(script, 'id') === str(choice, 'id'))
+        return { ...(original ?? {}), ...choice }
+      })
+      const scripts = await saveHonixChoices(deps.dataDir, joined)
+      return {
+        ok: true,
+        text: scripts.length ? `Saved ${scripts.length} script choices.` : 'Nothing was added.',
+        json: { scripts }
+      }
+    }
+  }
 }
 
 export function nextHonixScriptTool(deps: HonixDeps): ToolHandler {
-  return { definition: { ...BUILTIN_TOOL_DEFS.honix_next_script, available: true, outputDescription: 'The oldest approved script, claimed for building.' }, async execute(): Promise<ToolResult> {
-    const found = await locked(async () => {
-      const scripts = await loadHonixScripts(deps.dataDir)
-      const next = scripts.filter((entry) => entry.status === 'approved').sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]
-      if (!next) return undefined
-      next.status = 'building'; next.updatedAt = new Date().toISOString()
-      await writeJsonFile(choicesFile(deps.dataDir), { items: scripts })
-      return next
-    })
-    return found ? { ok: true, text: found.script, json: found } : { ok: true, text: 'No approved scripts. Run Honix scripts first.', json: { empty: true } }
-  } }
+  return {
+    definition: {
+      ...BUILTIN_TOOL_DEFS.honix_next_script,
+      available: true,
+      outputDescription: 'The oldest approved script, claimed for building.'
+    },
+    async execute(): Promise<ToolResult> {
+      const found = await locked(async () => {
+        const scripts = await loadHonixScripts(deps.dataDir)
+        const next = scripts
+          .filter((entry) => entry.status === 'approved')
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]
+        if (!next) return undefined
+        next.status = 'building'
+        next.updatedAt = new Date().toISOString()
+        await writeJsonFile(choicesFile(deps.dataDir), { items: scripts })
+        return next
+      })
+      return found
+        ? { ok: true, text: found.script, json: found }
+        : { ok: true, text: 'No approved scripts. Run Honix scripts first.', json: { empty: true } }
+    }
+  }
+}
+
+/** Join a judge's id-only ranking back to the canonical scripts. */
+export function prepareHonixReviewTool(): ToolHandler {
+  return {
+    definition: {
+      id: 'honix_prepare_review',
+      name: 'Prepare script review',
+      description: 'Join judged script ids to scripts for review.',
+      category: 'data',
+      source: 'builtin',
+      available: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          picks: { type: 'array', items: { type: 'object' } },
+          scripts: { type: 'array', items: { type: 'object' } },
+          count: { type: 'number' }
+        },
+        required: ['picks', 'scripts']
+      }
+    },
+    async execute(input): Promise<ToolResult> {
+      const o = asObject(input)
+      const source = Array.isArray(o.scripts) ? o.scripts.map(asObject) : []
+      const picks = Array.isArray(o.picks) ? o.picks.map(asObject) : []
+      const count = typeof o.count === 'number' ? o.count : source.length
+      const byId = new Map(source.map((script) => [str(script, 'id'), script]))
+      const seen = new Set<string>()
+      const options: Record<string, unknown>[] = []
+      for (const pick of picks) {
+        const id = str(pick, 'id')
+        const script = id && !seen.has(id) ? byId.get(id) : undefined
+        if (!id || !script) continue
+        seen.add(id)
+        options.push({ ...script, judge: str(pick, 'why') ?? str(pick, 'judge') ?? '' })
+      }
+      for (const script of source) {
+        const id = str(script, 'id')
+        if (id && !seen.has(id) && options.length < count) {
+          seen.add(id)
+          options.push(script)
+        }
+      }
+      if (!options.length) throw new Error('No valid scripts were left to review.')
+      return {
+        ok: true,
+        text: `${options.length} scripts ready to review.`,
+        json: { scripts: options.slice(0, count) }
+      }
+    }
+  }
 }

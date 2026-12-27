@@ -159,7 +159,13 @@ function ReviewList({
   const update = (id: string, patch: Record<string, unknown>): void => {
     onChange(
       options.map((option) => {
-        const old = choices.find((choice) => typeof choice === 'object' && choice !== null && 'id' in choice && choice.id === option.id)
+        const old = choices.find(
+          (choice) =>
+            typeof choice === 'object' &&
+            choice !== null &&
+            'id' in choice &&
+            choice.id === option.id
+        )
         return {
           id: option.id,
           script: option.script,
@@ -170,24 +176,80 @@ function ReviewList({
       }) as FieldValue
     )
   }
-  const approved = choices.filter((choice) => typeof choice === 'object' && choice !== null && 'status' in choice && choice.status === 'approved').length
-  const rejected = choices.filter((choice) => typeof choice === 'object' && choice !== null && 'status' in choice && choice.status === 'rejected').length
+  const approved = choices.filter(
+    (choice) =>
+      typeof choice === 'object' &&
+      choice !== null &&
+      'status' in choice &&
+      choice.status === 'approved'
+  ).length
+  const rejected = choices.filter(
+    (choice) =>
+      typeof choice === 'object' &&
+      choice !== null &&
+      'status' in choice &&
+      choice.status === 'rejected'
+  ).length
   return (
     <div className="space-y-3">
-      <p className="text-[11px] text-fg-3">{approved} approved, {rejected} rejected, {options.length - approved - rejected} left</p>
+      <p className="text-[11px] text-fg-3">
+        {approved} approved, {rejected} rejected, {options.length - approved - rejected} left
+      </p>
       {options.map((option) => {
-        const choice = choices.find((item) => typeof item === 'object' && item !== null && 'id' in item && item.id === option.id) as { status?: string; script?: string; note?: string } | undefined
+        const choice = choices.find(
+          (item) =>
+            typeof item === 'object' && item !== null && 'id' in item && item.id === option.id
+        ) as { status?: string; script?: string; note?: string } | undefined
         return (
-          <section key={option.id} className="space-y-2 rounded-lg border border-border bg-panel-2/60 p-3">
+          <section
+            key={option.id}
+            className="space-y-2 rounded-lg border border-border bg-panel-2/60 p-3"
+          >
             <h3 className="text-sm font-semibold text-fg">{option.title}</h3>
             <p className="text-xs leading-relaxed text-fg-2">{option.premise}</p>
             {option.judge && <p className="text-xs text-fg-3">{option.judge}</p>}
-            <textarea aria-label={`${option.title} script`} className={cn(inputClass, 'min-h-36 resize-y font-mono leading-relaxed')} value={choice?.script ?? option.script} onChange={(e) => update(option.id, { script: e.target.value })} />
+            <textarea
+              aria-label={`${option.title} script`}
+              rows={Math.max(9, (choice?.script ?? option.script).split('\n').length + 1)}
+              className={cn(inputClass, 'resize-none overflow-hidden font-sans leading-relaxed')}
+              value={choice?.script ?? option.script}
+              onChange={(e) => update(option.id, { script: e.target.value })}
+            />
             <div className="flex gap-2">
-              <button type="button" aria-pressed={choice?.status === 'approved'} onClick={() => update(option.id, { status: 'approved' })} className={cn('rounded-md border px-3 py-1.5 text-xs', choice?.status === 'approved' ? 'border-accent bg-accent/10 text-fg' : 'border-border text-fg-2')}>Approve</button>
-              <button type="button" aria-pressed={choice?.status === 'rejected'} onClick={() => update(option.id, { status: 'rejected' })} className={cn('rounded-md border px-3 py-1.5 text-xs', choice?.status === 'rejected' ? 'border-err bg-err/10 text-fg' : 'border-border text-fg-2')}>Reject</button>
+              <button
+                type="button"
+                aria-pressed={choice?.status === 'approved'}
+                onClick={() => update(option.id, { status: 'approved' })}
+                className={cn(
+                  'rounded-md border px-3 py-1.5 text-xs font-semibold',
+                  choice?.status === 'approved'
+                    ? 'border-accent bg-accent/20 text-fg ring-1 ring-accent'
+                    : 'border-border text-fg-2'
+                )}
+              >
+                Approve
+              </button>
+              <button
+                type="button"
+                aria-pressed={choice?.status === 'rejected'}
+                onClick={() => update(option.id, { status: 'rejected' })}
+                className={cn(
+                  'rounded-md border px-3 py-1.5 text-xs font-semibold',
+                  choice?.status === 'rejected'
+                    ? 'border-err bg-err/20 text-fg ring-1 ring-err'
+                    : 'border-border text-fg-2'
+                )}
+              >
+                Reject
+              </button>
             </div>
-            <input aria-label={`${option.title} note`} className={inputClass} placeholder="Why? Optional" value={choice?.note ?? ''} onChange={(e) => update(option.id, { note: e.target.value })} />
+            <input
+              aria-label={`${option.title} note`}
+              className={inputClass}
+              placeholder="Why? Optional"
+              value={choice?.note ?? ''}
+              onChange={(e) => update(option.id, { note: e.target.value })}
+            />
           </section>
         )
       })}
@@ -207,7 +269,9 @@ export function FieldInput({
   id?: string
 }) {
   const str = typeof value === 'string' ? value : ''
-  const list = (Array.isArray(value) ? value : []).filter((item): item is string => typeof item === 'string')
+  const list = (Array.isArray(value) ? value : []).filter(
+    (item): item is string => typeof item === 'string'
+  )
   const options = field.options ?? []
   switch (field.type) {
     case 'review':
