@@ -45,7 +45,7 @@ SHAPE
 - 9 to 12 lines, at most 110 words including speaker names. One idea per line.
 - One or two other people, only from: Maya, Priya, Sam. The narrator says who each one is to you before they speak. What they say goes on its own line as Name: "words". No quotation marks anywhere else.
 - One or two places. Say where you are when it changes. People can only stand, sit, talk, point, eat, or use a phone or laptop.
-- Honix (a tool that finds what people already say online about a problem) appears only in stories about building the wrong thing. There it is named once, by another person, in one short line of normal talk that also says what it is for. You wave it away for a petty reason. Never say what Honix found, no features, no pitch. In every other story leave Honix out completely: the end card carries it. Never bend a story to fit it in.
+- Every script names Honix (a tool that finds what people already say online about a problem) exactly once. Another person says it, in one short line of normal talk that also says what it is for, at the moment it would have saved you. You wave it away for a petty reason. Never say what Honix found, no features, no pitch. Pick premises where that line fits naturally: you guessed what people want, think or do when you could have looked.
 - At most two numbers. No em dashes, no emoji, no lists of three.`
 
 export const APPROVED_EXAMPLE = `You did your first user interview, and you talked for 38 of the 40 minutes.
@@ -140,6 +140,7 @@ Rules:
 - Call a place by the same specific name in every row, like "Physio front desk". Never swap a place in the script for a built one.
 - A place holds for at least two lines in a row, and changes when the script names a new one.
 - If a line is about something that cannot be shown, pick the closest thing that can.
+- On the line that names Honix, the person saying it holds up a phone. Phone shows "honix.app".
 
 Reply with plain text only, under 1800 characters in total, one row for each script line, numbered, like:
 1. Share house kitchen. Sam points at a laptop, annoyed.
@@ -313,7 +314,7 @@ export function buildHonixScripts() {
   })
   const facts = step('agent', 'Check the facts', 2, 2, {
     instructions:
-      'Return fact concerns by stable script id. A premise that is not about building the wrong thing is not a problem for leaving Honix out.',
+      'Return fact concerns by stable script id. A script that never names Honix is a concern too: say so.',
     inputTemplate: `${ref(checkPunch, 'json.scripts')}\nFacts:\n{{trigger.facts}}`,
     model: model('haiku'),
     outputFormat: 'json',
