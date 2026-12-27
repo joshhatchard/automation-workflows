@@ -60,7 +60,7 @@ function HumanInputForm({
   onClose(): void
 }) {
   const submit = useRunStore((s) => s.submitHumanInput)
-  const draftKey = `${runId}:${request.nodeId}:${request.fields.map((field) => field.key).join(',')}`
+  const draftKey = `${runId}:${request.nodeId}`
   const [values, setValues] = useState<FieldValues>(
     () => drafts.get(draftKey) ?? initialValues(request.fields)
   )

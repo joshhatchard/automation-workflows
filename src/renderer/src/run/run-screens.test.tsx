@@ -47,6 +47,49 @@ function waitingRun(wf: Workflow): void {
   for (const e of eventsToWaiting(wf)) useRunStore.getState().handle(e)
 }
 
+const reviewOptions = [
+  {
+    id: 'one',
+    title: 'First script',
+    premise: 'You build the wrong thing.',
+    judge: 'The ending lands.',
+    script: 'Line one.\nLine two.\nLine three.'
+  },
+  {
+    id: 'two',
+    title: 'Second script',
+    premise: 'You ask polite friends.',
+    judge: 'The setup is clear.',
+    script: 'Another line.\nAnd another.\nThe ending.'
+  }
+]
+
+function reviewWaiting(runId = 'run-1'): Workflow {
+  const wf = makeWorkflow()
+  const human = wf.nodes.find((node) => node.kind === 'human')!
+  if (human.kind === 'human') {
+    human.config = {
+      instructions: 'Approve or reject every script.',
+      showUpstream: false,
+      fields: [{ key: 'choices', label: 'Scripts', type: 'review', required: true }]
+    }
+  }
+  useRunStore.setState({ runs: { [runId]: makeRun(wf, { id: runId }) }, activeRunId: runId })
+  for (const event of eventsToWaiting(wf, runId)) useRunStore.getState().handle(event)
+  useRunStore.getState().handle({
+    type: 'node.waiting_input',
+    runId,
+    nodeId: human.id,
+    request: {
+      nodeId: human.id,
+      instructions: 'Approve or reject every script.',
+      fields: [{ key: 'choices', label: 'Scripts', type: 'review', required: true, reviewOptions }],
+      upstream: {}
+    }
+  })
+  return wf
+}
+
 beforeEach(() => {
   mock.api = createMockApi()
   useRunStore.setState({
@@ -176,6 +219,90 @@ describe('RunPanel and "Your turn"', () => {
     expect(await screen.findByRole('dialog')).toBeTruthy()
     // the banner hides while the panel is open
     expect(screen.queryByRole('button', { name: /your turn: pick ideas/i })).toBeNull()
+  })
+
+  it('blocks an incomplete review, then sends edits and rejection notes', async () => {
+    const wf = reviewWaiting()
+    openWorkflow(wf)
+    const submit = vi.fn(async () => {})
+    mock.api.runs.submitHumanInput = submit
+    render(<RunPanel />)
+    fireEvent.click(screen.getByRole('button', { name: /your turn: pick ideas/i }))
+    const dialog = await screen.findByRole('dialog')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /continue/i }))
+    expect(within(dialog).getByRole('alert').textContent).toBe(
+      'Choose Approve or Reject for: First script, Second script.'
+    )
+    expect(submit).not.toHaveBeenCalled()
+
+    fireEvent.click(
+      within(within(dialog).getByText('First script').closest('section')!).getByRole('button', {
+        name: 'Approve'
+      })
+    )
+    fireEvent.click(
+      within(within(dialog).getByText('Second script').closest('section')!).getByRole('button', {
+        name: 'Reject'
+      })
+    )
+    fireEvent.change(within(dialog).getByLabelText('First script script'), {
+      target: { value: 'Edited line one.\nEdited line two.' }
+    })
+    fireEvent.change(within(dialog).getByLabelText('Second script note'), {
+      target: { value: 'Too close to the last batch.' }
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: /continue/i }))
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith('run-1', stepId(wf, 'Pick ideas'), {
+        choices: [
+          {
+            id: 'one',
+            script: 'Edited line one.\nEdited line two.',
+            note: '',
+            status: 'approved'
+          },
+          {
+            id: 'two',
+            script: reviewOptions[1]!.script,
+            note: 'Too close to the last batch.',
+            status: 'rejected'
+          }
+        ]
+      })
+    )
+  })
+
+  it('keeps a review draft when closed, but never gives it to another run', async () => {
+    const first = reviewWaiting()
+    openWorkflow(first)
+    render(<RunPanel />)
+    fireEvent.click(screen.getByRole('button', { name: /your turn: pick ideas/i }))
+    let dialog = await screen.findByRole('dialog')
+    fireEvent.click(
+      within(within(dialog).getByText('First script').closest('section')!).getByRole('button', {
+        name: 'Approve'
+      })
+    )
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    fireEvent.click(screen.getByRole('button', { name: /your turn: pick ideas/i }))
+    dialog = await screen.findByRole('dialog')
+    expect(
+      within(within(dialog).getByText('First script').closest('section')!)
+        .getByRole('button', { name: 'Approve' })
+        .getAttribute('aria-pressed')
+    ).toBe('true')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+
+    const second = reviewWaiting('run-2')
+    openWorkflow(second)
+    act(() => {
+      useRunStore.getState().openHumanInput(stepId(second, 'Pick ideas'), 'run-2')
+    })
+    dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getAllByRole('button', { name: 'Approve' })[0]!.getAttribute('aria-pressed')
+    ).toBe('false')
   })
 
   it('shows the live log, totals, and a retry for a failed step', async () => {

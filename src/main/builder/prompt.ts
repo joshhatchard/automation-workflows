@@ -44,7 +44,7 @@ ${kinds}
 - tool: { "toolId": toolId, "params": { ...the tool's params, strings may use templates } , "saveAs"?: string }
 - output: { "template"?: string (default "{{input}}"), "format": "markdown" | "text" | "json", "fileName": "name.md" }
 - note: { "text": string }
-- Field: { "key": snake_case, "label": string, "type": "text" | "longtext" | "url" | "number" | "choice" | "multichoice" | "file" | "confirm", "required"?: boolean, "help"?: string, "placeholder"?: string, "options"?: string[], "optionsFrom"?: template that gives a JSON array }
+- Field: { "key": snake_case, "label": string, "type": "text" | "longtext" | "url" | "number" | "choice" | "multichoice" | "file" | "confirm" | "review", "required"?: boolean, "help"?: string, "placeholder"?: string, "options"?: string[], "optionsFrom"?: template that gives a JSON array }. A review field shows structured scripts from optionsFrom, with each item needing id, title, premise and script; people approve or reject every script, can edit its script, and can add a note.
 
 ## Templates (usable in instructions, inputTemplate, params, human instructions, output template, optionsFrom)
 - {{input}}: everything from the steps directly before this one, each under its label

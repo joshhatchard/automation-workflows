@@ -1,4 +1,4 @@
-import { Check, FileText, Upload, X } from 'lucide-react'
+import { Check, CircleCheck, CircleX, FileText, Upload, X } from 'lucide-react'
 import { useId, useRef, useState, type ReactNode } from 'react'
 import type { HumanField, ReviewOption } from '@shared/types'
 import { cn } from '@/lib/utils'
@@ -191,8 +191,8 @@ function ReviewList({
       choice.status === 'rejected'
   ).length
   return (
-    <div className="space-y-3">
-      <p className="text-[11px] text-fg-3">
+    <div className="mx-auto max-w-[720px] space-y-3">
+      <p className="sticky top-0 z-10 -mx-1 border-b border-border bg-panel px-1 py-2 text-[11px] text-fg-3">
         {approved} approved, {rejected} rejected, {options.length - approved - rejected} left
       </p>
       {options.map((option) => {
@@ -210,8 +210,11 @@ function ReviewList({
             {option.judge && <p className="text-xs text-fg-3">{option.judge}</p>}
             <textarea
               aria-label={`${option.title} script`}
-              rows={Math.max(9, (choice?.script ?? option.script).split('\n').length + 1)}
-              className={cn(inputClass, 'resize-none overflow-hidden font-sans leading-relaxed')}
+              rows={Math.max(9, (choice?.script ?? option.script).split('\n').length + 2)}
+              className={cn(
+                inputClass,
+                'resize-none overflow-hidden font-sans text-sm leading-relaxed'
+              )}
               value={choice?.script ?? option.script}
               onChange={(e) => update(option.id, { script: e.target.value })}
             />
@@ -221,12 +224,13 @@ function ReviewList({
                 aria-pressed={choice?.status === 'approved'}
                 onClick={() => update(option.id, { status: 'approved' })}
                 className={cn(
-                  'rounded-md border px-3 py-1.5 text-xs font-semibold',
+                  'inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold',
                   choice?.status === 'approved'
                     ? 'border-accent bg-accent/20 text-fg ring-1 ring-accent'
                     : 'border-border text-fg-2'
                 )}
               >
+                <CircleCheck size={14} aria-hidden="true" />
                 Approve
               </button>
               <button
@@ -234,12 +238,13 @@ function ReviewList({
                 aria-pressed={choice?.status === 'rejected'}
                 onClick={() => update(option.id, { status: 'rejected' })}
                 className={cn(
-                  'rounded-md border px-3 py-1.5 text-xs font-semibold',
+                  'inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold',
                   choice?.status === 'rejected'
                     ? 'border-err bg-err/20 text-fg ring-1 ring-err'
                     : 'border-border text-fg-2'
                 )}
               >
+                <CircleX size={14} aria-hidden="true" />
                 Reject
               </button>
             </div>

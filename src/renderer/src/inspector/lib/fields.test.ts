@@ -3,6 +3,8 @@ import type { HumanField } from '@shared/types'
 import {
   addField,
   fieldKeyError,
+  FIELD_TYPE_LABELS,
+  hasOptions,
   keyForLabel,
   moveField,
   parseOptions,
@@ -16,6 +18,11 @@ const base: HumanField[] = [
 ]
 
 describe('field list helpers', () => {
+  it('offers the structured review field type', () => {
+    expect(FIELD_TYPE_LABELS.review).toBe('Review a list')
+    expect(hasOptions('review')).toBe(true)
+  })
+
   it('adds a field with a unique key', () => {
     const one = addField(base)
     const two = addField(one)
