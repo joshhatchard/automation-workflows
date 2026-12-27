@@ -23,14 +23,26 @@ function startValues(wf: Workflow, folder: string): Record<string, unknown> {
 
 const answers: Record<string, (req: AiRequest) => unknown> = {
   'For each video': () => ({ hooks: [{ url: url('one', 3), pattern: 'disbelief' }] }),
-  'You plan reels': () => ({ topic: 'Sock tracker', angle: '41 socks', hook: 'Words.' }),
+  'You pick the story': () => ({
+    topic: 'Sock tracker',
+    gripe: 'Nobody wants it.',
+    story: ['a', 'b', 'c'],
+    places: ['library', 'dorm room'],
+    people: [{ name: 'Maya', role: 'friend' }],
+    honixMoment: 'Maya asks.',
+    hook: 'Words.'
+  }),
+  'You are scrolling': () => ({ whatHappens: 'A tracker.', problems: ['Who is Maya?'] }),
+  'You plan the pictures': () => '1. Library. Maya points.',
   'List every claim': () => ({ claims: [] }),
   'Open every frame': () => ({ framesSeen: 4, bad: [], cover: 'f1' }),
   'Write the post caption': () => 'A caption. honix.app',
-  'You write narrated': () => 'You build a sock tracker.\nNobody asked.'
+  'You write narrated': () => 'You build a sock tracker.\nMaya: "Who asked?"'
 }
 
+const requests: AiRequest[] = []
 const script: ScriptFn = async function* (req) {
+  requests.push(req)
   const answer = Object.entries(answers).find(([start]) => req.system?.startsWith(start))![1](req)
   const text = typeof answer === 'string' ? answer : JSON.stringify(answer)
   yield { type: 'done', text }
@@ -39,7 +51,12 @@ const script: ScriptFn = async function* (req) {
 async function run(
   wf: Workflow,
   dryRun: boolean
-): Promise<{ run: Run; dataDir: string; folder: string }> {
+): Promise<{
+  run: Run
+  dataDir: string
+  folder: string
+  engine: ReturnType<typeof fakeEngine>
+}> {
   const engineApi = fakeEngine()
   const deps = await fakeDeps({
     fetch: engineApi.fetch,
@@ -59,7 +76,7 @@ async function run(
   const id = await engine.start(wf, { triggerInputs: startValues(wf, folder), dryRun })
   const done = (await engine.whenSettled(id))!
   if (dryRun) expect(engineApi.calls).toHaveLength(0)
-  return { run: done, dataDir: deps.dataDir, folder }
+  return { run: done, dataDir: deps.dataDir, folder, engine: engineApi }
 }
 
 const failures = (r: Run) =>
@@ -75,6 +92,7 @@ describe('Honix reels template', () => {
       if (n.kind === 'agent') {
         expect(['haiku', 'sonnet']).toContain(n.config.model.model)
         expect(n.config.tools).toEqual(n.key === 'check_the_frames' ? ['file_read'] : [])
+        if (n.key === 'check_the_frames') expect(n.config.model.model).toBe('sonnet')
         expect(n.config.maxTurns).toBeTruthy()
       }
   })
@@ -87,8 +105,18 @@ describe('Honix reels template', () => {
   })
 
   it('runs from Start to a saved reel', async () => {
-    const { run: done, dataDir, folder } = await run(honixReelsTemplate.build(), false)
+    const { run: done, dataDir, folder, engine } = await run(honixReelsTemplate.build(), false)
     expect(failures(done)).toEqual([])
+    const asked = (start: string) => requests.find((r) => r.system?.startsWith(start))!.prompt
+    // The reader sees only the script; the fixer gets its problems; names come from the engine.
+    expect(asked('You are scrolling')).toBe('You build a sock tracker.\nMaya: "Who asked?"')
+    expect(asked('You pick the story')).toContain('- Maya: glasses')
+    expect(asked('You write narrated comedy reels about university')).toContain('- Maya: glasses')
+    expect(requests.find((r) => r.prompt.startsWith("Reader's problems"))!.prompt).toContain(
+      'Who is Maya?'
+    )
+    expect(engine.state.direction).toBe('1. Library. Maya points.')
+    expect(engine.state.said).toEqual([])
     expect(await isTopicUsed(dataDir, 'Sock tracker')).toBe(true)
     const saved = done.nodes[done.workflow.nodes.at(-1)!.id]!.output!.json as { folder: string }
     expect(saved.folder.startsWith(folder)).toBe(true)
