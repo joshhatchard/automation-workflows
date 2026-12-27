@@ -41,12 +41,14 @@ const TOPIC_RULES = `You pick the story for a short comedy reel about university
 The kind of thing. This is a guide only: do not copy any of these, find your own.
 ${GRIPES}
 
+Use the whole of uni, startup and SaaS life: coursework, hackathons, co-founders, clients, sales, launches, pitches, users. An app for a household chore is rarely the best story. The joke must be one a tired student or founder recognises from their own week. One problem runs all the way through: the last beat answers the first.
+
 Fields:
 - topic: a short name.
 - gripe: one sentence a student or founder would say out loud.
 - story: 3 to 5 beats in order, each one caused by the one before. It must make sense to someone who knows nothing about it, and end on something that answers the first beat.
 - places: 2 or 3 specific places, each different.
-- people: 2 to 4 from the cast, by name, each with their role in the story. The narrator is "you" and is one of them. At least two others speak.
+- people: 2 to 4 from the cast, by name, each with who they are to you (flatmate, co-founder, client) and their part in the story. The narrator is "you" and is one of them. At least two others speak.
 - honixMoment: why someone in this story would naturally bring up checking the idea first. Honix finds what people really say about a problem.
 - hook: the winning hook you are building on, copied from the list.
 
@@ -57,12 +59,13 @@ const SCRIPT_RULES = `You write narrated comedy reels about university, startup 
 Rules:
 - 8 to 12 lines, at most 100 words, speaker names included. One line per beat.
 - A stranger with no context must know by line 2 who you are, where you are and what is going wrong.
-- Line 1 is the hook: one plain sentence adapted from the winning hook. Never copy it word for word. No swearing in it.
+- Line 1 is the hook: one plain sentence that states the situation or the gripe. Borrow only the shape of the winning hook, never its subject or its words. No swearing in it.
 - Every line follows from the one before. Nothing happens without a reason the viewer has heard.
 - Say plainly what any app in the story does, in everyday words, the first time it comes up.
-- Name each place when the story moves there, like "At the cafe" or "In the lecture".
+- Name each place when the story moves there, like "At the cafe" or "In the lecture". Stay in each place for at least two lines.
+- Before a person first speaks, a narrator line says who they are to you, like: Your flatmate Priya reads it.
 - At least two other people speak. Each thing said is its own line, written as Name: "words", using a name from the cast. Every other line is the narrator. Never put quotation marks in a narrator line, and use a colon only after a speaker's name.
-- Honix is mentioned once, in one short line, best said by one of the people or as a dry aside. Say only what it does: it finds what people really say about the problem. No feature list, no price, no website, no pitch.
+- Honix is mentioned once, in one short line, best said by one of the people or as a dry aside. It has to sound like talk between people, not a product description, and still make clear that Honix is where you check what people say about a problem, for example: Priya: "Did you ask Honix if anyone else hates this?" Do not copy that example word for word. Never say what a Honix check found. No feature list, no price, no website, no pitch.
 - The last line is short and pays off the first situation.
 - Light swearing from the narrator is fine after line 1.
 - No em dashes, no emoji, no lists of three things.
@@ -77,7 +80,7 @@ problems: everything that is confusing, illogical, not about university, startup
 /** What Reel Engine can draw: rig.json and places.py in the reel-studio repo. */
 const ENGINE_CAN_SHOW = `- People: only the narrator and the people who speak or are named in the script, by their cast names. One person is the subject of each shot.
 - Built places: dorm room (bed, desk), hallway (lockers, standing only), library, study room, classroom (use it for lectures), campus outside.
-- Other places can be made, at most 2 per reel, from these parts: shelf, fridge, counter, till, stove, sink, washing machine, cupboard, sofa, bed, wall screen, desk with a computer, small table with stools, bar stool, coffee machine counter, vending machine, bench, rows of seats, lockers, weights, treadmill, boxes, crates, speakers, lectern, plant, lamp, curtain, window, door, lift doors, picture, notice board, menu board, tree, bush, fence, street lamp, car, bus shelter, building, shop front, parasol table, tent, bin.
+- Other places can be made, at most 3 per reel, from these parts: shelf, fridge, counter, till, stove, sink, washing machine, cupboard, sofa, bed, wall screen, desk with a computer, small table with stools, bar stool, coffee machine counter, vending machine, bench, rows of seats, lockers, weights, treadmill, boxes, crates, speakers, lectern, plant, lamp, curtain, window, door, lift doors, picture, notice board, menu board, tree, bush, fence, street lamp, car, bus shelter, building, shop front, parasol table, tent, bin, kitchen bench with dirty dishes, whiteboard, row of office desks, side of a bus.
 - Actions: standing, looking at a phone, holding up a phone, waving, pointing, shrugging, sitting at a desk or table, typing on a laptop, leaning in to a screen, sitting on a bed (dorm room only), hands on head, slumped, laughing, holding up or reading a marked paper, drinking an energy can, eating a sandwich, playing with a game controller. Nobody can walk, cross their arms, lie down or touch another person.
 - Faces: deadpan, shocked, tired, annoyed, smile, laugh, worried, sad.
 - Things: laptop, phone, alarm clock, energy can, marked paper, books, game controller, sandwich, headphones, backpack. Nothing else.
