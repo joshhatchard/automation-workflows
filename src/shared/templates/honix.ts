@@ -23,7 +23,7 @@ const SCRIPT_RULES = `You write narrated comedy reels for people who want to bui
 Rules:
 - 8 to 12 lines, at most 100 words.
 - Line 1 is the hook: one plain sentence adapted from the winning hook you are given. Never copy it word for word. No swearing in it.
-- One oblivious friend. Their spoken words are in double quotes. Anything outside quotes is the narrator.
+- One oblivious friend. Their spoken words are in double quotes. Anything outside quotes is the narrator. Never quote anything else, such as a sign, a label or a text message: quoted words are always read in the friend's voice.
 - One real situation with real numbers, and one tiny absurd detail.
 - Light swearing in the narrator's voice is fine after line 1.
 - Honix appears once, near the end, as the thing that would have told them, with one true fact from the Honix facts. Claim nothing else about Honix.
@@ -118,7 +118,7 @@ export function buildHonixReels() {
 
   const topic = step('agent', 'Pick a topic', 4, 0, {
     instructions:
-      'You plan reels for an audience. Pick one topic: an app someone builds that nobody asked for. It should use a hook pattern that already worked for others, and it must not repeat or closely resemble any topic already made. Give a short topic name, the angle (the situation, with numbers), and the winning hook you are building on, copied from the list.',
+      'You plan reels for an audience. Pick one topic: an app someone builds that nobody asked for. It should use a hook pattern that already worked for others, and it must not repeat or closely resemble any topic already made. The video can only show people in ordinary rooms with phones and laptops, so pick an app whose joke works through people and screens, not one that depends on seeing a special object, animal or gadget. Give a short topic name, the angle (the situation, with numbers), and the winning hook you are building on, copied from the list.',
     inputTemplate: `Audience: {{trigger.audience}}\n\n${ref(bank)}`,
     model: model('sonnet'),
     outputFormat: 'json',
