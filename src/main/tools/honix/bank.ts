@@ -153,8 +153,15 @@ export function hookBankTool(deps: HonixDeps): ToolHandler {
 
 export function saveHonixChoicesTool(deps: HonixDeps): ToolHandler {
   return { definition: { ...BUILTIN_TOOL_DEFS.honix_save_choices, available: true, outputDescription: 'Saved script choices.' }, async execute(input): Promise<ToolResult> {
-    const choices = asObject(input).choices
-    const scripts = await saveHonixChoices(deps.dataDir, Array.isArray(choices) ? choices : [])
+    const inputObject = asObject(input)
+    const choices = inputObject.choices
+    const source = Array.isArray(inputObject.scripts) ? inputObject.scripts.map(asObject) : []
+    const joined = (Array.isArray(choices) ? choices : []).map((raw) => {
+      const choice = asObject(raw)
+      const original = source.find((script) => str(script, 'id') === str(choice, 'id'))
+      return { ...(original ?? {}), ...choice }
+    })
+    const scripts = await saveHonixChoices(deps.dataDir, joined)
     return { ok: true, text: scripts.length ? `Saved ${scripts.length} script choices.` : 'Nothing was added.', json: { scripts } }
   } }
 }

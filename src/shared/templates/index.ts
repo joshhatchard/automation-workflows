@@ -1,7 +1,7 @@
 import { createWorkflow } from '../factory'
 import type { WorkflowTemplate } from '../types'
 import { GALLERY_TEMPLATES } from './gallery'
-import { honixReelsTemplate } from './honix'
+import { honixBuildTemplate, honixScriptsTemplate } from './honix'
 import { reelsTemplate } from './reels'
 
 export const blankTemplate: WorkflowTemplate = {
@@ -15,7 +15,8 @@ export const blankTemplate: WorkflowTemplate = {
 
 export const TEMPLATES: WorkflowTemplate[] = [
   blankTemplate,
-  honixReelsTemplate,
+  honixScriptsTemplate,
+  honixBuildTemplate,
   { ...reelsTemplate, category: 'Content' },
   ...GALLERY_TEMPLATES
 ]

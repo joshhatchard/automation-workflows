@@ -36,8 +36,8 @@ describe('reels template', () => {
   })
 })
 
-describe('Honix reels writing rules', () => {
-  const wf = TEMPLATES.find((t) => t.id === 'honix-reels')!.build()
+describe('Honix scripts writing rules', () => {
+  const wf = TEMPLATES.find((t) => t.id === 'honix-scripts')!.build()
   const agent = (key: string) => {
     const n = wf.nodes.find((x) => x.key === key)
     if (n?.kind !== 'agent') throw new Error(`no agent step ${key}`)
@@ -49,21 +49,21 @@ describe('Honix reels writing rules', () => {
     expect(lines.length).toBeGreaterThanOrEqual(10)
     expect(lines.length).toBeLessThanOrEqual(14)
     expect(APPROVED_EXAMPLE.split(/\s+/).length).toBeLessThanOrEqual(130) // Reel Engine's word cap
-    for (const key of ['write_the_script', 'punch_it_up', 'fix_the_script'])
+    for (const key of ['write_the_scripts', 'punch_them_up', 'fix_the_scripts'])
       expect(agent(key).instructions, key).toContain(APPROVED_EXAMPLE)
   })
 
-  it('asks for the delusion, the object and the last hit', () => {
-    const schema = agent('pick_a_topic').jsonSchema as { required: string[] }
-    expect(schema.required).toEqual(expect.arrayContaining(['delusion', 'object', 'lastHit']))
+  it('asks for a batch with stable ids and premises', () => {
+    const schema = agent('pick_topics').jsonSchema as { properties: { scripts: { items: { required: string[] } } } }
+    expect(schema.properties.scripts.items.required).toEqual(expect.arrayContaining(['id', 'premise']))
   })
 
   it('edits for comedy between writing and checking', () => {
     const id = (key: string) => wf.nodes.find((n) => n.key === key)!.id
     const linked = (a: string, b: string) =>
       wf.edges.some((e) => e.source === id(a) && e.target === id(b))
-    expect(linked('write_the_script', 'punch_it_up')).toBe(true)
-    expect(linked('punch_it_up', 'check_the_story')).toBe(true)
-    expect(agent('punch_it_up').model.model).toBe('sonnet')
+    expect(linked('write_the_scripts', 'punch_them_up')).toBe(true)
+    expect(linked('punch_them_up', 'check_the_stories')).toBe(true)
+    expect(agent('punch_them_up').model.model).toBe('sonnet')
   })
 })
