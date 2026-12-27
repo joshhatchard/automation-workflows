@@ -28,6 +28,7 @@ export async function makeCtx(overrides: Partial<ToolContext> = {}) {
 export const NO_BINS: Binaries = {
   ffmpeg: null,
   ytDlp: null,
+  uvx: null,
   say: null,
   afconvert: null,
   espeak: null

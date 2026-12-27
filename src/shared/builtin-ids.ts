@@ -9,6 +9,11 @@ export const BUILTIN_TOOL_IDS = [
   'file_write',
   'video_download',
   'video_frames',
-  'text_to_speech'
+  'text_to_speech',
+  'tiktok_outliers',
+  'hook_bank',
+  'reel_engine_make',
+  'reel_engine_fix',
+  'save_reel'
 ] as const
 export type BuiltinToolId = (typeof BUILTIN_TOOL_IDS)[number]

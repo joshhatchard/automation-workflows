@@ -42,6 +42,8 @@ export interface ToolContext {
   /** Scratch folder for this run (absolute path). */
   workDir: string
   signal: AbortSignal
+  /** A dry run: tools that spend money, take long or save lasting state should pretend. */
+  dryRun?: boolean
   log(message: string, level?: 'info' | 'warn' | 'error'): void
   saveArtifact(artifact: NewArtifact): Promise<ArtifactRef>
 }

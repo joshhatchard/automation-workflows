@@ -113,5 +113,83 @@ export const BUILTIN_TOOL_DEFS: Record<BuiltinToolId, Omit<ToolDefinition, 'avai
       properties: { text: { type: 'string' }, voice: { type: 'string' } },
       required: ['text']
     }
+  },
+  tiktok_outliers: {
+    id: 'tiktok_outliers',
+    name: 'Find TikTok outliers',
+    description:
+      'Find videos with 10 times an account’s usual views, with the words the best ones start with.',
+    category: 'social',
+    source: 'builtin',
+    inputSchema: {
+      type: 'object',
+      properties: { accounts: { type: 'string', description: 'TikTok accounts, one per line.' } },
+      required: ['accounts']
+    }
+  },
+  hook_bank: {
+    id: 'hook_bank',
+    name: 'Hook bank',
+    description: 'Save hooks from outlier videos and list them with the topics already made.',
+    category: 'data',
+    source: 'builtin',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        hooks: { type: 'array', items: { type: 'object' }, description: 'url and pattern each.' },
+        videos: { type: 'array', items: { type: 'object' }, description: 'The outlier videos.' }
+      }
+    }
+  },
+  reel_engine_make: {
+    id: 'reel_engine_make',
+    name: 'Make the video',
+    description: 'Turn a script into a finished vertical video with Reel Engine.',
+    category: 'media',
+    source: 'builtin',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        address: { type: 'string' },
+        script: { type: 'string' },
+        topic: { type: 'string' }
+      },
+      required: ['address', 'script', 'topic']
+    }
+  },
+  reel_engine_fix: {
+    id: 'reel_engine_fix',
+    name: 'Redo bad shots',
+    description: 'Simplify flagged shots, render once more, set the cover and download the result.',
+    category: 'media',
+    source: 'builtin',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        address: { type: 'string' },
+        reel: { type: 'object', description: 'The result of Make the video.' },
+        check: { type: 'object', description: 'framesSeen, bad shots and the cover choice.' }
+      },
+      required: ['address', 'reel', 'check']
+    }
+  },
+  save_reel: {
+    id: 'save_reel',
+    name: 'Save the reel',
+    description: 'Save the video, cover and caption to a folder and mark the topic as made.',
+    category: 'files',
+    source: 'builtin',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        video: { type: 'string' },
+        cover: { type: 'string' },
+        caption: { type: 'string' },
+        topic: { type: 'string' },
+        hook: { type: 'string' },
+        outputDir: { type: 'string' }
+      },
+      required: ['video', 'cover', 'caption', 'topic', 'outputDir']
+    }
   }
 }

@@ -87,6 +87,8 @@ export interface Run {
   trigger: 'manual' | 'schedule' | 'webhook'
   /** Set when this run only tested one step (see StartRunOptions.testNodeId). */
   testNodeId?: NodeId
+  /** Set for dry runs, so tools can pretend too (see ToolContext.dryRun). */
+  dryRun?: boolean
 }
 
 export interface RunSummary {

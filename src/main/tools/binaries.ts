@@ -50,6 +50,8 @@ export const findBinary: BinaryLocator = async (name) => {
 export interface Binaries {
   ffmpeg: string | null
   ytDlp: string | null
+  /** Runs yt-dlp without installing it (used when yt-dlp itself is missing). */
+  uvx: string | null
   /** macOS built-in voices. */
   say: string | null
   /** macOS audio converter, used to turn say's AIFF into M4A. */
@@ -60,13 +62,14 @@ export interface Binaries {
 
 /** Look every binary up once. */
 export async function detectBinaries(locate: BinaryLocator = findBinary): Promise<Binaries> {
-  const [ffmpeg, ytDlp, say, afconvert, espeakNg, espeak] = await Promise.all([
+  const [ffmpeg, ytDlp, uvx, say, afconvert, espeakNg, espeak] = await Promise.all([
     locate('ffmpeg'),
     locate('yt-dlp'),
+    locate('uvx'),
     process.platform === 'darwin' ? locate('say') : Promise.resolve(null),
     process.platform === 'darwin' ? locate('afconvert') : Promise.resolve(null),
     locate('espeak-ng'),
     locate('espeak')
   ])
-  return { ffmpeg, ytDlp, say, afconvert, espeak: espeakNg ?? espeak }
+  return { ffmpeg, ytDlp, uvx, say, afconvert, espeak: espeakNg ?? espeak }
 }

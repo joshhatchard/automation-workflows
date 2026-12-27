@@ -182,7 +182,8 @@ export class DagRunEngine implements RunEngine {
       triggerInputs: opts.triggerInputs ?? prev?.triggerInputs,
       startedAt: nowIso(),
       nodes: {},
-      trigger: opts.trigger ?? 'manual'
+      trigger: opts.trigger ?? 'manual',
+      dryRun: opts.dryRun || undefined
     }
 
     const order = topoSort(snapshot)
@@ -974,6 +975,7 @@ export class DagRunEngine implements RunEngine {
       nodeId,
       workDir,
       signal: live.abort.signal,
+      dryRun: live.run.dryRun,
       log: (message, level = 'info') => this.log(live, nodeId, level, message),
       saveArtifact: async (input) => {
         const ref = await this.saveArtifact(live, nodeId, input)

@@ -34,6 +34,7 @@ export interface ToolRegistryOptions {
   platform?: NodeJS.Platform
   /** Where "Test" runs tools (default <dir>/test-runs). */
   testDir?: string
+  reelEngineKey?: () => Promise<string | null>
 }
 
 interface CustomToolsFile {
@@ -93,7 +94,9 @@ export class DefaultToolRegistry implements ToolRegistry {
         bins: this.bins,
         fetch: this.fetchImpl,
         run: runProcess,
-        platform: this.opts.platform ?? process.platform
+        platform: this.opts.platform ?? process.platform,
+        dataDir: join(this.opts.dir ?? join(tmpdir(), 'flowboard-tools'), 'reels'),
+        reelEngineKey: this.opts.reelEngineKey ?? (async () => null)
       }).map((h) => [h.definition.id, h])
     )
     const file = this.customFile
