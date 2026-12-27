@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { TriggerSettingsSection } from '@/triggers'
+import { ReelEngineKey } from './ReelEngineKey'
 import { Card, Chip, Field, Notice, Page, Section, TextInput, errorText } from './ui'
 
 const BLURB: Record<ProviderId, string> = {
@@ -220,6 +221,7 @@ export function ProvidersPage() {
           </Card>
         </Section>
       )}
+      <ReelEngineKey />
       <TriggerSettingsSection />
     </Page>
   )

@@ -22,7 +22,8 @@ const api = {
     setSettings: vi.fn(),
     setAnthropicKey: vi.fn(),
     testProvider: vi.fn()
-  }
+  },
+  reelEngine: { hasKey: vi.fn(async () => false), setKey: vi.fn(async () => true) }
 }
 vi.mock('@/lib/api', () => ({ api }))
 const { SettingsView } = await import('./SettingsView')
@@ -270,6 +271,15 @@ describe('Settings page', () => {
     fireEvent.click(screen.getByText('Save key'))
     await waitFor(() => expect(api.ai.setAnthropicKey).toHaveBeenCalledWith('sk-ant-123'))
     expect(await screen.findByText('API key saved.')).toBeTruthy()
+  })
+
+  it('saves the Reel Engine key and never shows it again', async () => {
+    render(<SettingsView page="settings" />)
+    fireEvent.change(screen.getByPlaceholderText('rek_…'), { target: { value: 'rek_abc' } })
+    fireEvent.click(screen.getByText('Save Reel Engine key'))
+    expect(await screen.findByText('A Reel Engine key is saved.')).toBeTruthy()
+    expect(api.reelEngine.setKey).toHaveBeenCalledWith('rek_abc')
+    expect(screen.queryByDisplayValue('rek_abc')).toBeNull()
   })
 
   it('changes the default provider', async () => {

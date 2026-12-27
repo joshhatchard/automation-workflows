@@ -111,6 +111,12 @@ export interface AppApi {
     getSettings(): Promise<TriggerSettings>
     setSettings(patch: Partial<TriggerSettings>): Promise<TriggerSettings>
   }
+  /** The key itself never reaches the renderer. */
+  reelEngine: {
+    hasKey(): Promise<boolean>
+    /** Stored encrypted; null clears it. Returns whether a key is set now. */
+    setKey(key: string | null): Promise<boolean>
+  }
   versions: {
     /** Newest first. */
     list(workflowId: WorkflowId): Promise<WorkflowVersionSummary[]>
@@ -176,6 +182,7 @@ export const API_CHANNELS = {
     'models'
   ],
   triggers: ['status', 'getSettings', 'setSettings'],
+  reelEngine: ['hasKey', 'setKey'],
   versions: ['list', 'get', 'save', 'restore'],
   app: ['version', 'dataDir', 'openExternal', 'setBadge']
 } as const satisfies { [G in ApiGroup]: readonly Exclude<keyof AppApi[G], 'onEvent'>[] }

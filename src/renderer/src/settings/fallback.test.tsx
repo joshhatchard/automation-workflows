@@ -11,7 +11,8 @@ const api = {
     testProvider: vi.fn()
   },
   tools: { list: vi.fn(async () => []), mcpServers: vi.fn(async () => []) },
-  skills: { list: vi.fn(async () => []) }
+  skills: { list: vi.fn(async () => []) },
+  reelEngine: { hasKey: vi.fn(async () => false), setKey: vi.fn() }
 }
 vi.mock('@/lib/api', () => ({ api }))
 const { ProvidersPage } = await import('./ProvidersPage')

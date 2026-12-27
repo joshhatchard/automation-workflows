@@ -204,6 +204,13 @@ export function createApiHandlers(s: Services, shell: ShellHooks): ApiHandlers {
         return s.triggers.updateSettings(clean)
       }
     },
+    reelEngine: {
+      hasKey: async () => !!(await s.reelEngineKey.get()),
+      setKey: async (key) => {
+        await s.reelEngineKey.set(key?.trim() || null)
+        return !!(await s.reelEngineKey.get())
+      }
+    },
     versions: {
       list: (workflowId) => s.versions.list(workflowId),
       get: (workflowId, versionId) => s.versions.get(workflowId, versionId),

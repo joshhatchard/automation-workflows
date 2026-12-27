@@ -56,7 +56,8 @@ app.whenReady().then(async () => {
   const dataDir = process.env['FLOWBOARD_DATA_DIR'] ?? join(app.getPath('userData'), 'data')
   const services = createServices(
     dataDir,
-    safeStorageSecret(join(dataDir, 'settings', 'anthropic.key'))
+    safeStorageSecret(join(dataDir, 'settings', 'anthropic.key')),
+    safeStorageSecret(join(dataDir, 'settings', 'reel-engine.key'))
   )
   registerIpc(
     createApiHandlers(services, {

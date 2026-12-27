@@ -12,7 +12,13 @@ A desktop app with a Figma-style canvas for building and running multi-step AI a
 - **Skills:** Claude Code skill folders (`SKILL.md`), import from `~/.claude/skills`, plus built-in skills for reels.
 - **Runs:** Dry run (no AI, no cost), Stop, retry a step, run history, compare runs, version history with restore.
 - **Schedules and webhooks:** start a workflow on a schedule or from a link, with a menu-bar/tray mode.
-- **Templates:** Viral reels to scripts, plus a gallery of other starters.
+- **Templates:** Honix reels, Viral reels to scripts, plus a gallery of other starters.
+
+## Honix reels
+Press Run, then Start, and get a finished vertical reel with its cover and caption in `~/Honix reels`, for you to upload. It needs:
+- Claude Code, signed in.
+- A Reel Engine automation key, added in Settings (or `FLOWBOARD_REEL_ENGINE_KEY` for headless runs). The narrator, and a second character for the friend, need locked voices in Reel Engine, and the end card needs a startup name.
+- `yt-dlp` or `uvx` to read TikTok, and `ffmpeg` to check one frame of every shot.
 
 ## Run it
 ```bash

@@ -119,6 +119,7 @@ export function createMockApi(
       testProvider: async () => ({ ok: true, message: 'Mock' }),
       models: async () => [{ id: '', label: 'Default' }]
     },
+    reelEngine: { hasKey: async () => false, setKey: async (k) => !!k },
     triggers: {
       status: async () => ({
         enabled: true,

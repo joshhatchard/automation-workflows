@@ -44,6 +44,12 @@ import type {
   WorkflowVersionSummary
 } from '@shared/types'
 
+/** One secret kept encrypted by the app shell. */
+export interface SecretBox {
+  get(): Promise<string | null>
+  set(v: string | null): Promise<void>
+}
+
 // ---------- storage (src/main/storage) ----------
 export interface WorkflowStore {
   list(): Promise<WorkflowSummary[]>
@@ -201,6 +207,8 @@ export interface Services {
   engine: RunEngine
   /** Schedules and webhooks. */
   triggers: TriggerControl
+  /** The Reel Engine automation key. Stays in main. */
+  reelEngineKey: SecretBox
 }
 
 export class NotImplementedError extends Error {
