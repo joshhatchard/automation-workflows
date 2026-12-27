@@ -65,7 +65,7 @@ Fields:
 - object: the tiny concrete thing the ending is about.
 - lastHit: what the ending is petty about.
 - story: 3 or 4 beats in order, each one caused by the one before. Small enough to retell in one breath: one mistake, one consequence. It must make sense to someone who hears it once and knows nothing about it.
-- places: 2 specific places, each different.
+- places: 2 specific places that belong to this story and nowhere else, like a physio's front desk or a share house kitchen. Not a dorm, library, study room or classroom unless the gripe only makes sense there.
 - people: the narrator ("you") and exactly two others from the cast, by name, each with who they are to you (flatmate, co-founder, client) and their part in the story. Both speak.
 - shape: the story shape you were given, copied.
 - honixMoment: who mentions Honix, when, and what you do about it, following the shape.
@@ -117,8 +117,8 @@ problems: everything that is confusing, illogical, not about university, startup
 
 /** What Reel Engine can draw: rig.json and places.py in the reel-studio repo. */
 const ENGINE_CAN_SHOW = `- People: only the narrator and the people who speak or are named in the script, by their cast names. One person is the subject of each shot.
-- Built places: dorm room (bed, desk), hallway (lockers, standing only), library, study room, classroom (use it for lectures), campus outside.
-- Other places can be made, at most 3 per reel, from these parts: shelf, fridge, counter, till, stove, sink, washing machine, cupboard, sofa, bed, wall screen, desk with a computer, small table with stools, bar stool, coffee machine counter, vending machine, bench, rows of seats, lockers, weights, treadmill, boxes, crates, speakers, lectern, plant, lamp, curtain, window, door, lift doors, picture, notice board, menu board, tree, bush, fence, street lamp, car, bus shelter, building, shop front, parasol table, tent, bin, kitchen bench with dirty dishes, whiteboard, row of office desks, side of a bus.
+- Places: each story gets its own, made new, at most 3 per reel, from these parts: shelf, fridge, counter, till, stove, sink, washing machine, cupboard, sofa, bed, wall screen, desk with a computer, small table with stools, bar stool, coffee machine counter, vending machine, bench, rows of seats, lockers, weights, treadmill, boxes, crates, speakers, lectern, plant, lamp, curtain, window, door, lift doors, picture, notice board, menu board, tree, bush, fence, street lamp, car, bus shelter, building, shop front, parasol table, tent, bin, kitchen bench with dirty dishes, whiteboard, row of office desks, side of a bus.
+- Already built, only for a story that names them: dorm room (bed, desk), hallway (lockers, standing only), library, study room, classroom (use it for lectures), campus outside.
 - Actions: standing, looking at a phone, holding up a phone, waving, pointing, shrugging, sitting at a desk or table, typing on a laptop, leaning in to a screen, sitting on a bed (dorm room only), hands on head, slumped, laughing, holding up or reading a marked paper, drinking an energy can, eating a sandwich, playing with a game controller. Nobody can walk, cross their arms, lie down or touch another person.
 - Faces: deadpan, shocked, tired, annoyed, smile, laugh, worried, sad.
 - Things: laptop, phone, alarm clock, energy can, marked paper, books, game controller, sandwich, headphones, backpack. Nothing else.
@@ -133,12 +133,13 @@ Rules:
 - Every line of the script gets a place, who is on screen, what they do, and what a phone or laptop screen shows if one is seen.
 - At least 2 different places and 3 different people across the reel.
 - When another person talks or acts, they are on screen. The narrator is not in most shots while others talk or act.
+- Call a place by the same specific name in every row, like "Physio front desk". Never swap a place in the script for a built one.
 - A place holds for at least two lines in a row, and changes when the script names a new one.
 - If a line is about something that cannot be shown, pick the closest thing that can.
 
 Reply with plain text only, under 1800 characters in total, one row for each script line, numbered, like:
-1. Library. Sam points at a laptop, annoyed.
-2. Library. Main looks at phone, tired. Phone shows "where is the deck".`
+1. Share house kitchen. Sam points at a laptop, annoyed.
+2. Share house kitchen. Main looks at phone, tired. Phone shows "where is the deck".`
 
 const model = (name: 'haiku' | 'sonnet'): AgentConfig['model'] => ({
   provider: 'claude-code',
