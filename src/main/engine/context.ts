@@ -147,7 +147,7 @@ export function resolveHumanFields(fields: HumanField[], ctx: TemplateContext): 
   return fields.map((f) => {
     if (!f.optionsFrom) return { ...f }
     if (f.type === 'review') {
-      const whole = f.optionsFrom.trim().match(/^\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\$/)
+      const whole = f.optionsFrom.trim().match(/^\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}$/)
       const raw = whole ? resolveRef(whole[1]!, ctx).value : undefined
       const items = Array.isArray(raw) ? raw : []
       const reviewOptions = items.filter(
