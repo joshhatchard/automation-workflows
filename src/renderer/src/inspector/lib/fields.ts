@@ -9,10 +9,11 @@ export const FIELD_TYPE_LABELS: Record<HumanFieldType, string> = {
   choice: 'Pick one',
   multichoice: 'Pick several',
   file: 'File',
-  confirm: 'Yes / no'
+  confirm: 'Yes / no',
+  review: 'Review a list'
 }
 
-export const hasOptions = (t: HumanFieldType): boolean => t === 'choice' || t === 'multichoice'
+export const hasOptions = (t: HumanFieldType): boolean => t === 'choice' || t === 'multichoice' || t === 'review'
 
 export function addField(fields: HumanField[]): HumanField[] {
   const key = uniqueKey(

@@ -13,12 +13,13 @@ const jsonObject = z.record(z.string(), z.unknown())
 export const humanFieldSchema = z.object({
   key: z.string().min(1),
   label: z.string(),
-  type: z.enum(['text', 'longtext', 'url', 'number', 'choice', 'multichoice', 'file', 'confirm']),
+  type: z.enum(['text', 'longtext', 'url', 'number', 'choice', 'multichoice', 'file', 'confirm', 'review']),
   required: z.boolean().optional(),
   help: z.string().optional(),
   placeholder: z.string().optional(),
   options: z.array(z.string()).optional(),
   optionsFrom: z.string().optional(),
+  reviewOptions: z.array(z.object({ id: z.string(), title: z.string(), premise: z.string(), script: z.string(), judge: z.string().optional() }).passthrough()).optional(),
   defaultValue: z.unknown().optional()
 })
 

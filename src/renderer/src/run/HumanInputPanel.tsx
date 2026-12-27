@@ -8,6 +8,9 @@ import { FieldList } from './fields'
 import { initialValues, normalizeValues, validateValues, type FieldValues } from './human-values'
 import { Modal } from './Modal'
 
+// A closed modal is still a waiting run. Keep its draft for this renderer session.
+const drafts = new Map<string, FieldValues>()
+
 function UpstreamOutput({ label, output }: { label: string; output: NodeOutput }) {
   const text = output.text.trim()
   return (
@@ -55,7 +58,8 @@ function HumanInputForm({
   onClose(): void
 }) {
   const submit = useRunStore((s) => s.submitHumanInput)
-  const [values, setValues] = useState<FieldValues>(() => initialValues(request.fields))
+  const draftKey = `${request.nodeId}:${request.fields.map((field) => field.key).join(',')}`
+  const [values, setValues] = useState<FieldValues>(() => drafts.get(draftKey) ?? initialValues(request.fields))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -70,6 +74,7 @@ function HumanInputForm({
     setFailure(null)
     try {
       await submit(normalizeValues(request.fields, values))
+      drafts.delete(draftKey)
     } catch (e) {
       setFailure(`That didn't go through: ${(e as Error).message}`)
       setBusy(false)
@@ -118,7 +123,11 @@ function HumanInputForm({
               values={values}
               errors={errors}
               onChange={(k, v) => {
-                setValues((s) => ({ ...s, [k]: v }))
+                setValues((s) => {
+                  const next = { ...s, [k]: v }
+                  drafts.set(draftKey, next)
+                  return next
+                })
                 if (errors[k]) setErrors(({ [k]: _drop, ...rest }) => rest)
               }}
             />

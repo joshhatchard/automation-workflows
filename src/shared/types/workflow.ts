@@ -74,7 +74,17 @@ export interface AgentConfig {
 
 // ---------- human ----------
 export type HumanFieldType =
-  'text' | 'longtext' | 'url' | 'number' | 'choice' | 'multichoice' | 'file' | 'confirm'
+  | 'text' | 'longtext' | 'url' | 'number' | 'choice' | 'multichoice' | 'file' | 'confirm' | 'review'
+
+/** A script shown in a review field. Kept structured so edits are not lost in display labels. */
+export interface ReviewOption {
+  id: string
+  title: string
+  premise: string
+  script: string
+  judge?: string
+  [key: string]: unknown
+}
 
 export interface HumanField {
   key: string
@@ -90,6 +100,8 @@ export interface HumanField {
    * e.g. "{{steps.find_reels.json.reels}}". Lets the user pick from upstream results.
    */
   optionsFrom?: string
+  /** Structured options for a review field, normally filled from optionsFrom at run time. */
+  reviewOptions?: ReviewOption[]
   defaultValue?: unknown
 }
 

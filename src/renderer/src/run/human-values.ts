@@ -5,7 +5,13 @@ import type { HumanField } from '@shared/types'
  * shape (numbers as strings) until `normalizeValues` turns them into what the
  * engine receives.
  */
-export type FieldValue = string | string[] | boolean
+export interface ReviewDecision {
+  id: string
+  status?: 'approved' | 'rejected'
+  script: string
+  note: string
+}
+export type FieldValue = string | string[] | boolean | ReviewDecision[]
 export type FieldValues = Record<string, FieldValue>
 
 function asStringArray(v: unknown): string[] {
@@ -22,6 +28,8 @@ export function initialValue(field: HumanField): FieldValue {
       return asStringArray(d)
     case 'confirm':
       return d === true
+    case 'review':
+      return (field.reviewOptions ?? []).map((option) => ({ id: option.id, script: option.script, note: '' }))
     default:
       return d === undefined || d === null ? '' : String(d)
   }
@@ -64,6 +72,12 @@ export function validateValues(fields: HumanField[], values: FieldValues): Recor
                 : 'This one is needed.'
       }
       continue
+    }
+    if (f.type === 'review' && Array.isArray(v)) {
+      const missing = (f.reviewOptions ?? []).filter((option) =>
+        !v.some((choice) => typeof choice === 'object' && choice.id === option.id && choice.status)
+      )
+      if (missing.length) errors[f.key] = `Choose Approve or Reject for: ${missing.map((x) => x.title).join(', ')}.`
     }
     if (f.type === 'number' && typeof v === 'string' && !Number.isFinite(Number(v.trim()))) {
       errors[f.key] = 'Use a number.'

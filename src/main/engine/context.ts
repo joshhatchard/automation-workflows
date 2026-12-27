@@ -1,6 +1,6 @@
 import { upstreamIds } from '@shared/graph'
 import { resolveRef, renderTemplate, stringifyValue, type TemplateContext } from '@shared/template'
-import type { HumanField, NodeId, NodeOutput, Run, WorkflowNode } from '@shared/types'
+import type { HumanField, NodeId, NodeOutput, ReviewOption, Run, WorkflowNode } from '@shared/types'
 
 /**
  * Pure helpers the engine uses to turn finished steps into the inputs of the
@@ -146,6 +146,21 @@ export function resolveOptions(optionsFrom: string, ctx: TemplateContext): strin
 export function resolveHumanFields(fields: HumanField[], ctx: TemplateContext): HumanField[] {
   return fields.map((f) => {
     if (!f.optionsFrom) return { ...f }
+    if (f.type === 'review') {
+      const whole = f.optionsFrom.trim().match(/^\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\$/)
+      const raw = whole ? resolveRef(whole[1]!, ctx).value : undefined
+      const items = Array.isArray(raw) ? raw : []
+      const reviewOptions = items.filter(
+        (item): item is ReviewOption =>
+          !!item &&
+          typeof item === 'object' &&
+          typeof (item as ReviewOption).id === 'string' &&
+          typeof (item as ReviewOption).title === 'string' &&
+          typeof (item as ReviewOption).premise === 'string' &&
+          typeof (item as ReviewOption).script === 'string'
+      )
+      return { ...f, reviewOptions }
+    }
     const resolved = resolveOptions(f.optionsFrom, ctx)
     const options = [...new Set([...(f.options ?? []), ...resolved])]
     return { ...f, options }
@@ -178,6 +193,16 @@ export function normaliseHumanValues(
       else v = n
     }
     if (f.type === 'multichoice' && typeof v === 'string') v = v ? [v] : []
+    if (f.type === 'review') {
+      if (!Array.isArray(v)) problems.push(`${f.label} needs a decision for every script.`)
+      else {
+        const choices = v as Record<string, unknown>[]
+        const missing = (f.reviewOptions ?? []).filter(
+          (option) => !choices.some((choice) => choice.id === option.id && (choice.status === 'approved' || choice.status === 'rejected'))
+        )
+        if (missing.length) problems.push(`${f.label} is missing: ${missing.map((x) => x.title).join(', ')}.`)
+      }
+    }
     if (f.type === 'confirm') {
       if (v === 'true') v = true
       if (v === 'false') v = false
