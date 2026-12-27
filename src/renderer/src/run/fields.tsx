@@ -213,7 +213,7 @@ function ReviewList({
               rows={Math.max(9, (choice?.script ?? option.script).split('\n').length + 2)}
               className={cn(
                 inputClass,
-                'resize-none overflow-hidden font-sans text-sm leading-relaxed'
+                'field-sizing-content resize-none font-sans text-sm leading-relaxed'
               )}
               value={choice?.script ?? option.script}
               onChange={(e) => update(option.id, { script: e.target.value })}

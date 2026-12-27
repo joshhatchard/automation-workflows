@@ -194,6 +194,7 @@ export async function resumeHonixScript(
 export async function recoverHonixScripts(dataDir: string): Promise<HonixScript[]> {
   return locked(async () => {
     const scripts = await loadHonixScripts(dataDir)
+    if (!scripts.some((entry) => entry.status === 'building')) return scripts
     const now = new Date().toISOString()
     for (const entry of scripts) {
       if (entry.status !== 'building') continue

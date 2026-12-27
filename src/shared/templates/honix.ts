@@ -1,5 +1,5 @@
 import type { AgentConfig, WorkflowTemplate } from '../types'
-import { templateBuilder } from './gallery/builder'
+import { COL, templateBuilder } from './gallery/builder'
 
 const ACCOUNTS = [
   'starterstory',
@@ -413,10 +413,10 @@ export function buildHonixScripts() {
     save
   ]
   for (let i = 1; i < chain.length; i++) link(chain[i - 1]!, chain[i]!)
-  // Keep the edit-to-check dependency explicit as well as the reader projection.
-  link(write, punch)
-  link(punch, story)
-  link(checkPunch, story)
+  // Four to a row, in running order.
+  chain.forEach((node, i) => {
+    node.position = { x: (i % 4) * COL, y: Math.floor(i / 4) * 180 }
+  })
   return wf
 }
 export const honixScriptsTemplate: WorkflowTemplate = {

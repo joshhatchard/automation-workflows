@@ -79,7 +79,12 @@ export function createServices(
       DEFAULT_TRIGGER_SETTINGS
     )
   })
-  const honixBuildChain = new HonixBuildChain({ dataDir: root, workflows, engine })
+  const honixBuildChain = new HonixBuildChain({
+    // Where the tool registry keeps the reel tools' files.
+    dataDir: join(root, 'tools', 'reels'),
+    workflows,
+    engine
+  })
   return {
     dataDir: root,
     workflows,

@@ -73,7 +73,12 @@ function HumanInputForm({
   const onSubmit = async (): Promise<void> => {
     const problems = validateValues(request.fields, values)
     setErrors(problems)
-    if (Object.keys(problems).length) return
+    if (Object.keys(problems).length) {
+      // A review list is long, so its problem would be far below what is on screen.
+      const review = request.fields.find((f) => f.type === 'review' && problems[f.key])
+      setFailure(review ? problems[review.key]! : null)
+      return
+    }
     setBusy(true)
     setFailure(null)
     try {
@@ -94,7 +99,13 @@ function HumanInputForm({
       }
       subtitle="The run carries on once you continue."
       onClose={onClose}
-      className={sideBySide ? 'max-w-4xl' : 'max-w-xl'}
+      className={
+        sideBySide
+          ? 'max-w-4xl'
+          : request.fields.some((f) => f.type === 'review')
+            ? 'max-w-3xl'
+            : 'max-w-xl'
+      }
       footer={
         <>
           {failure && <span className="mr-auto text-[11px] text-err">{failure}</span>}
@@ -132,6 +143,7 @@ function HumanInputForm({
                   drafts.set(draftKey, next)
                   return next
                 })
+                setFailure(null)
                 if (errors[k]) setErrors(({ [k]: _drop, ...rest }) => rest)
               }}
             />

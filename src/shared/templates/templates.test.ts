@@ -54,16 +54,22 @@ describe('Honix scripts writing rules', () => {
   })
 
   it('asks for a batch with stable ids and premises', () => {
-    const schema = agent('pick_topics').jsonSchema as { properties: { scripts: { items: { required: string[] } } } }
-    expect(schema.properties.scripts.items.required).toEqual(expect.arrayContaining(['id', 'premise']))
+    const schema = agent('pick_topics').jsonSchema as {
+      properties: { scripts: { items: { required: string[] } } }
+    }
+    expect(schema.properties.scripts.items.required).toEqual(
+      expect.arrayContaining(['id', 'premise'])
+    )
   })
 
   it('edits for comedy between writing and checking', () => {
     const id = (key: string) => wf.nodes.find((n) => n.key === key)!.id
     const linked = (a: string, b: string) =>
       wf.edges.some((e) => e.source === id(a) && e.target === id(b))
-    expect(linked('write_the_scripts', 'punch_them_up')).toBe(true)
-    expect(linked('punch_them_up', 'check_the_stories')).toBe(true)
+    expect(linked('write_the_scripts', 'check_written_scripts')).toBe(true)
+    expect(linked('check_written_scripts', 'punch_them_up')).toBe(true)
+    expect(linked('punch_them_up', 'check_punched_up_scripts')).toBe(true)
+    expect(linked('reader_scripts', 'check_the_stories')).toBe(true)
     expect(agent('punch_them_up').model.model).toBe('sonnet')
   })
 })
