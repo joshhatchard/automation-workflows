@@ -18,6 +18,39 @@ const ACCOUNTS = [
 const FACTS =
   'Honix tells you whether an app idea is worth building. You type your idea, answer a few questions, and it finds what real people say about the problem in public posts and app reviews. Every score opens the quotes behind it, with a link to each source. The first quick check is free. Full checks use credits, starting at 9 US dollars for 6 credits. A full check uses 3 credits. Website: honix.app. Never claim user numbers, testimonials, success rates or that an idea is proven or validated.'
 
+/** The owner-approved rules. Every writing and editing step receives this unchanged. */
+export const WRITING_RULES = `You write narrated comedy reels for students and people trying to build an app. Second person, present tense, a dry deadpan Australian student voice. The narrator says what "you" do and think, and you are the one who is wrong. The viewer hears each line once, at speed, half paying attention, with no context.
+
+CLEAR FIRST, THEN FUNNY
+- Start from a premise: one sentence of the form "You did X because you believed Y, but Z." A stranger must get it and smile before any joke is added. If it needs a second sentence, pick another premise.
+- Z is the twist. Some line says Z out loud in plain words. Never leave it to be worked out from an action, a gesture or a hint.
+- One thread. Everything in the script is there because the premise needs it. No side purchase, prop or running gag that the premise would survive without.
+- By the end of line 2 the viewer knows who you are, what you are doing and why you think it is a good idea.
+- Every line follows from the last by "so" or "but". If "and then" is the only link, cut the line.
+- Use the words people say out loud. No compressed or clever phrasing that has to be decoded.
+- Everyday situation the viewer has lived or watched a friend live. No specialist trade knowledge.
+
+FUNNY
+- The laugh is recognition: your reasoning is stupid in a way the viewer has reasoned too. Say the reasoning.
+- It gets worse in steps, and each step is your own doing.
+- The other person is calm and reasonable. They say the obvious thing.
+- The best endings bring back something from the first few lines in a way that makes it worse. A mild remark is not an ending.
+- The last line is the hardest hit and is about the premise itself: you doubling down, or a petty thought about what you just lost. No lesson, no summary.
+- Swear in your inner voice two or three times, never in line 1.
+
+ACROSS A BATCH
+- Every story is something that could really happen to a student or a first time founder this week. No surreal or absurd premises, no invented people, no bots with a life of their own, no treating a thing as if it were a marriage or a court case. The owner rejected those outright.
+- Vary the situation, not the realism: launching, asking friends, group projects, hackathons, clients, pitching, co-founders, polishing, pricing. Not every story has to be about skipping research.
+- Among the building stories, premises differ in kind, and only one may be "it already exists".
+- Vary who mentions Honix and when, the first line's shape and the kind of ending.
+
+SHAPE
+- 9 to 12 lines, at most 110 words including speaker names. One idea per line.
+- One or two other people, only from: Maya, Priya, Sam. The narrator says who each one is to you before they speak. What they say goes on its own line as Name: "words". No quotation marks anywhere else.
+- One or two places. Say where you are when it changes. People can only stand, sit, talk, point, eat, or use a phone or laptop.
+- Honix (a tool that finds what people already say online about a problem) appears only in stories about building the wrong thing. There it is named once, by another person, in one short line of normal talk that also says what it is for. You wave it away for a petty reason. Never say what Honix found, no features, no pitch. In every other story leave Honix out completely: the end card carries it. Never bend a story to fit it in.
+- At most two numbers. No em dashes, no emoji, no lists of three.`
+
 /** A guide to the kind of story, never to be copied. */
 const GRIPES = [
   'You are sure your group loves your app idea because nobody argued.',
@@ -48,6 +81,8 @@ You last four seconds. Why are you still fucking talking?
 Sam: "Bro, I've never missed a deadline. I was just hungry."
 Six months of your life, and this prick is picking out the tomato.
 You paid extra for that fucking tomato.`
+
+export const APPROVED_EXAMPLES = [APPROVED_EXAMPLE]
 
 const TOPIC_RULES = `You pick the story for a short comedy reel about university, startup and SaaS life. The joke is on "you", the narrator: you believe something wrong, the viewer hears you talk yourself into it and recognises themselves. A story where you only watch a friend be an idiot does not work. Never mock a real company or person. Never invent a silly app.
 
@@ -451,7 +486,7 @@ export const honixReelsTemplate: WorkflowTemplate = {
   build: buildHonixReels
 }
 
-const SCRIPT_BATCH_RULES = `${SCRIPT_RULES}
+const SCRIPT_BATCH_RULES = `${WRITING_RULES}
 
 You are writing a batch. Return a JSON list keyed by the stable id from each plan. For every item return id, title, premise, topic, hook, script and twistLine. twistLine is copied exactly from one line in script. Never lose, merge or rename an id. A premise not about building the wrong thing is not worse for leaving Honix out. Keep the line that says the twist plain.`
 
@@ -459,55 +494,305 @@ const JUDGE_RULES = `You are a harsh judge. Rank scripts by how funny and relata
 
 export function buildHonixScripts() {
   const { wf, start, step, link, ref } = templateBuilder({
-    name: 'Honix scripts', icon: '📜', description: 'Find a batch of scripts, choose the good ones, then build only those.', tags: ['content', 'reels'],
+    name: 'Honix scripts',
+    icon: '📜',
+    description: 'Find a batch of scripts, choose the good ones, then build only those.',
+    tags: ['content', 'reels'],
     inputs: [
-      { key: 'accounts', label: 'TikTok accounts to learn from, one per line', type: 'longtext', required: true, defaultValue: ACCOUNTS },
-      { key: 'audience', label: 'Who it is for', type: 'text', required: true, defaultValue: 'People who want to build an app' },
-      { key: 'facts', label: 'Honix facts (the only claims allowed)', type: 'longtext', required: true, defaultValue: FACTS },
-      { key: 'address', label: 'Reel Engine address', type: 'url', required: true, defaultValue: 'https://mini.tail7f03a2.ts.net:8443' },
-      { key: 'count', label: 'How many scripts to show me', type: 'number', required: true, defaultValue: 6 }
+      {
+        key: 'accounts',
+        label: 'TikTok accounts to learn from, one per line',
+        type: 'longtext',
+        required: true,
+        defaultValue: ACCOUNTS
+      },
+      {
+        key: 'audience',
+        label: 'Who it is for',
+        type: 'text',
+        required: true,
+        defaultValue: 'People who want to build an app'
+      },
+      {
+        key: 'facts',
+        label: 'Honix facts (the only claims allowed)',
+        type: 'longtext',
+        required: true,
+        defaultValue: FACTS
+      },
+      {
+        key: 'address',
+        label: 'Reel Engine address',
+        type: 'url',
+        required: true,
+        defaultValue: 'https://mini.tail7f03a2.ts.net:8443'
+      },
+      {
+        key: 'count',
+        label: 'How many scripts to show me',
+        type: 'number',
+        required: true,
+        defaultValue: 6
+      }
     ]
   })
-  const cast = step('tool', 'Get the cast', 1, 0, { toolId: 'reel_engine_cast', params: { address: '{{trigger.address}}' } })
-  const find = step('tool', 'Find outliers', 2, 0, { toolId: 'tiktok_outliers', params: { accounts: '{{trigger.accounts}}' } })
-  const hooks = step('agent', 'Save hooks', 3, 0, { instructions: 'For each video, name the pattern of its opening words in one short sentence. Keep each url exactly as given.', inputTemplate: ref(find, 'json.top'), model: model('haiku'), outputFormat: 'json', jsonSchema: list('hooks', strings('url', 'pattern')), maxTurns: 12 })
-  const bank = step('tool', 'Hook bank', 0, 1, { toolId: 'hook_bank', params: { hooks: ref(hooks, 'json.hooks'), videos: ref(find, 'json.top') } })
-  const topics = step('agent', 'Pick topics', 1, 1, { instructions: `${TOPIC_RULES}\nReturn about half again as many distinct plans as requested, as { scripts: [...] }. Each has id, title, premise, topic and hook. Nothing already made, waiting or rejected returns. Rotate story shapes.`, inputTemplate: `Asked for: {{trigger.count}}\nCast:\n${ref(cast)}\n${ref(bank)}`, model: model('sonnet'), outputFormat: 'json', jsonSchema: list('scripts', { type: 'object', properties: { id: { type: 'string' }, title: { type: 'string' }, premise: { type: 'string' }, topic: { type: 'string' }, hook: { type: 'string' } }, required: ['id', 'title', 'premise', 'topic', 'hook'] }), maxTurns: 24 })
-  const write = step('agent', 'Write the scripts', 2, 1, { instructions: SCRIPT_BATCH_RULES, inputTemplate: `Cast:\n${ref(cast)}\nPlans:\n${ref(topics, 'json.scripts')}\nFacts:\n{{trigger.facts}}`, model: model('sonnet'), outputFormat: 'json', jsonSchema: list('scripts', { type: 'object' }), maxTurns: 30 })
-  const punch = step('agent', 'Punch them up', 3, 1, { instructions: `${PUNCH_RULES}\nWork by id. Return the same JSON list. Punching up may never remove or blur twistLine.`, inputTemplate: ref(write, 'json.scripts'), model: model('sonnet'), outputFormat: 'json', jsonSchema: list('scripts', { type: 'object' }), maxTurns: 30 })
-  const story = step('agent', 'Check the stories', 0, 2, { instructions: `You are a blind reader on haiku. You see only each script, never title or premise. Report only what the words say outright: what it was about, what went wrong and why, lines you did not follow, and things the story did not need. Return by id.`, inputTemplate: ref(punch, 'json.scripts'), model: model('haiku'), outputFormat: 'json', jsonSchema: list('checks', { type: 'object' }), maxTurns: 30 })
-  const facts = step('agent', 'Check the facts', 1, 2, { instructions: 'Return fact concerns by stable script id. A premise that is not about building the wrong thing is not a problem for leaving Honix out.', inputTemplate: `${ref(punch, 'json.scripts')}\nFacts:\n{{trigger.facts}}`, model: model('haiku'), outputFormat: 'json', jsonSchema: list('checks', { type: 'object' }), maxTurns: 24 })
-  const fix = step('agent', 'Fix the scripts', 2, 2, { instructions: `${SCRIPT_BATCH_RULES}\nUse each premise next to the blind retelling to repair gaps. The reader is a signal, not pass or fail. Return exactly the same ids. Keep twistLine as a line copied exactly from script.`, inputTemplate: `Scripts:\n${ref(punch, 'json.scripts')}\nReader:\n${ref(story, 'json.checks')}\nFacts:\n${ref(facts, 'json.checks')}`, model: model('sonnet'), outputFormat: 'json', jsonSchema: list('scripts', { type: 'object' }), maxTurns: 30 })
-  const best = step('agent', 'Pick the best', 3, 2, { instructions: JUDGE_RULES, inputTemplate: `Asked for: {{trigger.count}}\nScripts:\n${ref(fix, 'json.scripts')}`, model: model('sonnet'), outputFormat: 'json', jsonSchema: list('scripts', { type: 'object' }), maxTurns: 20 })
-  const approve = step('human', 'Approve the scripts', 0, 3, { instructions: 'Approve or reject every script. You can edit the script and add a short note.', showUpstream: false, fields: [{ key: 'choices', label: 'Scripts', type: 'review', required: true, optionsFrom: ref(best, 'json.scripts') }] })
-  const save = step('tool', 'Save my choices', 1, 3, { toolId: 'honix_save_choices', params: { choices: ref(approve, 'json.choices'), scripts: ref(best, 'json.scripts') } })
-  const chain = [start, cast, find, hooks, bank, topics, write, punch, story, facts, fix, best, approve, save]
+  const cast = step('tool', 'Get the cast', 1, 0, {
+    toolId: 'reel_engine_cast',
+    params: { address: '{{trigger.address}}' }
+  })
+  const find = step('tool', 'Find outliers', 2, 0, {
+    toolId: 'tiktok_outliers',
+    params: { accounts: '{{trigger.accounts}}' }
+  })
+  const hooks = step('agent', 'Save hooks', 3, 0, {
+    instructions:
+      'For each video, name the pattern of its opening words in one short sentence. Keep each url exactly as given.',
+    inputTemplate: ref(find, 'json.top'),
+    model: model('haiku'),
+    outputFormat: 'json',
+    jsonSchema: list('hooks', strings('url', 'pattern')),
+    maxTurns: 12
+  })
+  const bank = step('tool', 'Hook bank', 0, 1, {
+    toolId: 'hook_bank',
+    params: { hooks: ref(hooks, 'json.hooks'), videos: ref(find, 'json.top') }
+  })
+  const topics = step('agent', 'Pick topics', 1, 1, {
+    instructions: `${WRITING_RULES}\nReturn about half again as many distinct plans as requested, as { scripts: [...] }. Each has id, title, premise, topic and hook. Nothing already made, waiting or rejected returns.`,
+    inputTemplate: `Asked for: {{trigger.count}}\nCast:\n${ref(cast)}\n${ref(bank)}`,
+    model: model('sonnet'),
+    outputFormat: 'json',
+    jsonSchema: list('scripts', {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        title: { type: 'string' },
+        premise: { type: 'string' },
+        topic: { type: 'string' },
+        hook: { type: 'string' }
+      },
+      required: ['id', 'title', 'premise', 'topic', 'hook']
+    }),
+    maxTurns: 24
+  })
+  const scriptItem = {
+    type: 'object',
+    properties: {
+      id: { type: 'string' },
+      title: { type: 'string' },
+      premise: { type: 'string' },
+      topic: { type: 'string' },
+      hook: { type: 'string' },
+      script: { type: 'string' },
+      twistLine: { type: 'string' }
+    },
+    required: ['id', 'title', 'premise', 'topic', 'hook', 'script', 'twistLine']
+  }
+  const write = step('agent', 'Write the scripts', 2, 1, {
+    instructions: SCRIPT_BATCH_RULES,
+    inputTemplate: `Cast:\n${ref(cast)}\nPlans:\n${ref(topics, 'json.scripts')}\nFacts:\n{{trigger.facts}}`,
+    model: model('sonnet'),
+    outputFormat: 'json',
+    jsonSchema: list('scripts', scriptItem),
+    maxTurns: 30
+  })
+  const punch = step('agent', 'Punch them up', 3, 1, {
+    instructions: `${PUNCH_RULES}\nWork by id. Return the same JSON list. Punching up may never remove or blur twistLine.`,
+    inputTemplate: ref(write, 'json.scripts'),
+    model: model('sonnet'),
+    outputFormat: 'json',
+    jsonSchema: list('scripts', { type: 'object' }),
+    maxTurns: 30
+  })
+  const story = step('agent', 'Check the stories', 0, 2, {
+    instructions: `You are a blind reader on haiku. You see only each script, never title or premise. Report only what the words say outright: what it was about, what went wrong and why, lines you did not follow, and things the story did not need. Return by id.`,
+    inputTemplate: ref(punch, 'json.scripts'),
+    model: model('haiku'),
+    outputFormat: 'json',
+    jsonSchema: list('checks', { type: 'object' }),
+    maxTurns: 30
+  })
+  const facts = step('agent', 'Check the facts', 1, 2, {
+    instructions:
+      'Return fact concerns by stable script id. A premise that is not about building the wrong thing is not a problem for leaving Honix out.',
+    inputTemplate: `${ref(punch, 'json.scripts')}\nFacts:\n{{trigger.facts}}`,
+    model: model('haiku'),
+    outputFormat: 'json',
+    jsonSchema: list('checks', { type: 'object' }),
+    maxTurns: 24
+  })
+  const fix = step('agent', 'Fix the scripts', 2, 2, {
+    instructions: `${SCRIPT_BATCH_RULES}\nUse each premise next to the blind retelling to repair gaps. The reader is a signal, not pass or fail. Return exactly the same ids. Keep twistLine as a line copied exactly from script.`,
+    inputTemplate: `Scripts:\n${ref(punch, 'json.scripts')}\nReader:\n${ref(story, 'json.checks')}\nFacts:\n${ref(facts, 'json.checks')}`,
+    model: model('sonnet'),
+    outputFormat: 'json',
+    jsonSchema: list('scripts', { type: 'object' }),
+    maxTurns: 30
+  })
+  const best = step('agent', 'Pick the best', 3, 2, {
+    instructions: JUDGE_RULES,
+    inputTemplate: `Asked for: {{trigger.count}}\nScripts:\n${ref(fix, 'json.scripts')}`,
+    model: model('sonnet'),
+    outputFormat: 'json',
+    jsonSchema: list('scripts', {
+      type: 'object',
+      properties: { id: { type: 'string' }, why: { type: 'string' } },
+      required: ['id', 'why']
+    }),
+    maxTurns: 20
+  })
+  const review = step('tool', 'Prepare approval', 0, 3, {
+    toolId: 'honix_prepare_review',
+    params: {
+      picks: ref(best, 'json.scripts'),
+      scripts: ref(fix, 'json.scripts'),
+      count: '{{trigger.count}}'
+    }
+  })
+  const approve = step('human', 'Approve the scripts', 1, 3, {
+    instructions: 'Approve or reject every script. You can edit the script and add a short note.',
+    showUpstream: false,
+    fields: [
+      {
+        key: 'choices',
+        label: 'Scripts',
+        type: 'review',
+        required: true,
+        optionsFrom: ref(review, 'json.scripts')
+      }
+    ]
+  })
+  const save = step('tool', 'Save my choices', 2, 3, {
+    toolId: 'honix_save_choices',
+    params: { choices: ref(approve, 'json.choices'), scripts: ref(review, 'json.scripts') }
+  })
+  const chain = [
+    start,
+    cast,
+    find,
+    hooks,
+    bank,
+    topics,
+    write,
+    punch,
+    story,
+    facts,
+    fix,
+    best,
+    review,
+    approve,
+    save
+  ]
   for (let i = 1; i < chain.length; i++) link(chain[i - 1]!, chain[i]!)
   return wf
 }
 
-export const honixScriptsTemplate: WorkflowTemplate = { id: 'honix-scripts', name: 'Honix scripts', description: 'Write a batch, approve the good scripts, and save the choices.', icon: '📜', category: 'Content', build: buildHonixScripts }
+export const honixScriptsTemplate: WorkflowTemplate = {
+  id: 'honix-scripts',
+  name: 'Honix scripts',
+  description: 'Write a batch, approve the good scripts, and save the choices.',
+  icon: '📜',
+  category: 'Content',
+  build: buildHonixScripts
+}
 
 export function buildHonixBuild() {
   const { wf, start, step, link, ref } = templateBuilder({
-    name: 'Honix build', icon: '📣', description: 'Build the next approved Honix script.', tags: ['content', 'reels'],
+    name: 'Honix build',
+    icon: '📣',
+    description: 'Build the next approved Honix script.',
+    tags: ['content', 'reels'],
     inputs: [
-      { key: 'address', label: 'Reel Engine address', type: 'url', required: true, defaultValue: 'https://mini.tail7f03a2.ts.net:8443' },
-      { key: 'sayAs', label: 'How to say words, one "word = sound" per line', type: 'longtext', defaultValue: 'Honix = Hone-ix' },
-      { key: 'folder', label: 'Save finished reels in', type: 'text', required: true, defaultValue: '~/Honix reels' }
+      {
+        key: 'address',
+        label: 'Reel Engine address',
+        type: 'url',
+        required: true,
+        defaultValue: 'https://mini.tail7f03a2.ts.net:8443'
+      },
+      {
+        key: 'sayAs',
+        label: 'How to say words, one "word = sound" per line',
+        type: 'longtext',
+        defaultValue: 'Honix = Hone-ix'
+      },
+      {
+        key: 'folder',
+        label: 'Save finished reels in',
+        type: 'text',
+        required: true,
+        defaultValue: '~/Honix reels'
+      }
     ]
   })
-  const next = step('tool', 'Next approved script', 1, 0, { toolId: 'honix_next_script', params: {} })
-  const cast = step('tool', 'Get the cast', 2, 0, { toolId: 'reel_engine_cast', params: { address: '{{trigger.address}}' } })
-  const plan = step('agent', 'Plan the scenes', 3, 0, { instructions: PLAN_RULES, inputTemplate: `Cast:\n${ref(cast)}\nScript:\n${ref(next, 'json.script')}`, model: model('sonnet'), outputFormat: 'text', maxTurns: 12 })
-  const make = step('tool', 'Make the video', 0, 1, { toolId: 'reel_engine_make', params: { address: '{{trigger.address}}', script: ref(next, 'json.script'), topic: ref(next, 'json.topic'), direction: ref(plan), sayAs: '{{trigger.sayAs}}' } })
-  const frames = step('agent', 'Check the frames', 1, 1, { instructions: 'Check the frames against the script and return { framesSeen, bad, cover }. Open every listed frame.', inputTemplate: `${ref(make)}\nScript:\n${ref(next, 'json.script')}`, model: model('sonnet'), tools: ['file_read'], outputFormat: 'json', jsonSchema: { type: 'object' }, maxTurns: 40 })
-  const redo = step('tool', 'Redo bad shots', 2, 1, { toolId: 'reel_engine_fix', params: { address: '{{trigger.address}}', reel: ref(make, 'json'), check: ref(frames, 'json') } })
-  const caption = step('agent', 'Write the caption', 3, 1, { instructions: 'Write a plain short caption for this reel. Mention honix.app once. No em dashes or emoji.', inputTemplate: ref(next, 'json.script'), model: model('sonnet'), outputFormat: 'text', maxTurns: 6 })
-  const save = step('tool', 'Save the reel', 0, 2, { toolId: 'save_reel', params: { video: ref(redo, 'json.video'), cover: ref(redo, 'json.cover'), caption: ref(caption), topic: ref(next, 'json.topic'), hook: ref(next, 'json.hook'), outputDir: '{{trigger.folder}}' } })
+  const next = step('tool', 'Next approved script', 1, 0, {
+    toolId: 'honix_next_script',
+    params: {}
+  })
+  const cast = step('tool', 'Get the cast', 2, 0, {
+    toolId: 'reel_engine_cast',
+    params: { address: '{{trigger.address}}' }
+  })
+  const plan = step('agent', 'Plan the scenes', 3, 0, {
+    instructions: PLAN_RULES,
+    inputTemplate: `Cast:\n${ref(cast)}\nScript:\n${ref(next, 'json.script')}`,
+    model: model('sonnet'),
+    outputFormat: 'text',
+    maxTurns: 12
+  })
+  const make = step('tool', 'Make the video', 0, 1, {
+    toolId: 'reel_engine_make',
+    params: {
+      address: '{{trigger.address}}',
+      script: ref(next, 'json.script'),
+      topic: ref(next, 'json.topic'),
+      direction: ref(plan),
+      sayAs: '{{trigger.sayAs}}'
+    }
+  })
+  const frames = step('agent', 'Check the frames', 1, 1, {
+    instructions:
+      'Check the frames against the script and return { framesSeen, bad, cover }. Open every listed frame.',
+    inputTemplate: `${ref(make)}\nScript:\n${ref(next, 'json.script')}`,
+    model: model('sonnet'),
+    tools: ['file_read'],
+    outputFormat: 'json',
+    jsonSchema: { type: 'object' },
+    maxTurns: 40
+  })
+  const redo = step('tool', 'Redo bad shots', 2, 1, {
+    toolId: 'reel_engine_fix',
+    params: { address: '{{trigger.address}}', reel: ref(make, 'json'), check: ref(frames, 'json') }
+  })
+  const caption = step('agent', 'Write the caption', 3, 1, {
+    instructions:
+      'Write a plain short caption for this reel. Mention honix.app once. No em dashes or emoji.',
+    inputTemplate: ref(next, 'json.script'),
+    model: model('sonnet'),
+    outputFormat: 'text',
+    maxTurns: 6
+  })
+  const save = step('tool', 'Save the reel', 0, 2, {
+    toolId: 'save_reel',
+    params: {
+      video: ref(redo, 'json.video'),
+      cover: ref(redo, 'json.cover'),
+      caption: ref(caption),
+      topic: ref(next, 'json.topic'),
+      hook: ref(next, 'json.hook'),
+      outputDir: '{{trigger.folder}}'
+    }
+  })
   const chain = [start, next, cast, plan, make, frames, redo, caption, save]
   for (let i = 1; i < chain.length; i++) link(chain[i - 1]!, chain[i]!)
   return wf
 }
 
-export const honixBuildTemplate: WorkflowTemplate = { id: 'honix-build', name: 'Honix build', description: 'Build approved scripts one reel at a time.', icon: '📣', category: 'Content', build: buildHonixBuild }
+export const honixBuildTemplate: WorkflowTemplate = {
+  id: 'honix-build',
+  name: 'Honix build',
+  description: 'Build approved scripts one reel at a time.',
+  icon: '📣',
+  category: 'Content',
+  build: buildHonixBuild
+}
