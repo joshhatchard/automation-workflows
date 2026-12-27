@@ -72,13 +72,18 @@ export function fakeEngine(o: { locked?: boolean; endCard?: string } = {}) {
     failRender: false,
     card: false,
     cover: 'hook',
-    reelPatch: {} as Record<string, unknown>,
+    reel: {} as Record<string, unknown>,
+    direction: undefined as unknown,
+    said: [] as Record<string, unknown>[],
     patches: [] as { shot: string; body: Record<string, unknown> }[]
   }
   const shots = [0, 1, 2].map((i) => ({
     id: `s${i + 1}`,
     text: `Line ${i + 1}`,
     camera: 'Close up',
+    character: 'Main',
+    set: 'dorm',
+    setting: 'Dorm room',
     start: i * 4,
     duration: 4
   }))
@@ -88,6 +93,13 @@ export function fakeEngine(o: { locked?: boolean; endCard?: string } = {}) {
     approved: s.boardOk,
     stale: false,
     plan_status: { status: s.planning ? 'generating' : 'idle' },
+    cast: ['Main', 'Maya', 'Sam'],
+    sets: [
+      { id: 'dorm', label: 'Dorm room' },
+      { id: 'library', label: 'Library' }
+    ],
+    props_library: [{ id: 'laptop' }],
+    expressions: { tired: 'heavy lids' },
     shots
   })
   const json = (body: unknown, status = 200): Response =>
@@ -102,24 +114,22 @@ export function fakeEngine(o: { locked?: boolean; endCard?: string } = {}) {
     if (path === '/api/characters')
       return json({
         characters: [
-          { scene_id: 2, name: 'Deadpan', builtin: true, locked: true },
+          { scene_id: 1, name: 'Solo', builtin: true, locked: true },
+          { scene_id: 2, name: 'Main', builtin: true, locked: true },
+          { scene_id: 2, name: 'Maya', description: 'glasses', builtin: false, locked: true },
           { scene_id: 2, name: 'Sam', builtin: false, locked: o.locked ?? true }
         ]
       })
     if (path === '/api/reels') {
       s.reels++
+      s.reel = body
       return json({ id: 7 }, 201)
     }
     const at = path.replace('/api/reels/7', '')
     const call = `${method} ${at}`
     switch (call) {
       case 'GET ':
-        return s.reels
-          ? json({ id: 7, scene_id: 2, quote_character: s.reelPatch.quote_character ?? null })
-          : json({ error: 'no reel' }, 404)
-      case 'PATCH ':
-        s.reelPatch = body
-        return json({})
+        return s.reels ? json({ id: 7, scene_id: 2 }) : json({ error: 'no reel' }, 404)
       case 'GET /script':
         return json({ text: s.script })
       case 'PUT /script':
@@ -128,6 +138,9 @@ export function fakeEngine(o: { locked?: boolean; endCard?: string } = {}) {
         return json({})
       case 'GET /voice':
         return json({ built: s.built, approved: s.voiceOk, stale: false })
+      case 'POST /voice/pronunciations':
+        s.said.push(body)
+        return json({})
       case 'POST /voice/build':
         s.building = true
         return json({ status: 'building' }, 202)
@@ -149,6 +162,7 @@ export function fakeEngine(o: { locked?: boolean; endCard?: string } = {}) {
       }
       case 'POST /storyboard/generate':
         s.planning = true
+        s.direction = body.direction
         return json({}, 202)
       case 'POST /storyboard/approve':
         s.boardOk = true

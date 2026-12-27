@@ -7,15 +7,21 @@ import { slug, toolDir } from '../builtin/deps'
 import { asObject, str } from '../input'
 import { readJsonFile, writeJsonFile } from '../json'
 import { isTopicUsed, markTopicUsed } from './bank'
+import { loadCast, speakerProblem } from './cast'
 import { EngineError, jobError, reelEngine, type Job, type ReelEngine } from './client'
 import type { HonixDeps } from './deps'
 
 const MAX_WORDS = 130
 const MAX_LINES = 14
+/** Reel Engine's DIRECTION_MAX (storyboard.py); it cuts off anything longer. */
+const MAX_DIRECTION = 2000
 
 interface Shot {
   id: number | string
   text: string
+  character: string
+  set: string
+  setting: string
   camera: string
   start: number
   duration: number
@@ -27,6 +33,11 @@ interface Storyboard {
   stale: boolean
   plan_status: Job
   shots: Shot[]
+  /** What a shot can be changed to. */
+  cast: string[]
+  sets: { id: string; label: string }[]
+  props_library: { id: string }[]
+  expressions: Record<string, string>
 }
 
 interface Voice {
@@ -73,36 +84,48 @@ async function exists(path: string): Promise<boolean> {
   )
 }
 
-interface Character {
-  scene_id: number
-  name: string
-  builtin: boolean
-  locked: boolean
+interface Pronunciation {
+  word: string
+  sound: string
 }
 
-async function characters(engine: ReelEngine): Promise<Character[]> {
-  return (await engine.json<{ characters: Character[] }>('GET', '/api/characters')).characters
+/** The "word = sound" lines whose word the script uses. */
+export function pronunciations(sayAs: string, script: string): Pronunciation[] {
+  const used = new Set(script.toLowerCase().match(/[a-z0-9]+(?:['’][a-z0-9]+)*/g))
+  return sayAs
+    .split('\n')
+    .filter((l) => l.trim())
+    .map((line) => {
+      const [, word, sound] = /^\s*([A-Za-z0-9'’]+)\s*=\s*(\S.*?)\s*$/.exec(line) ?? []
+      if (!word || !sound)
+        throw new Error(`Write each pronunciation as word = sound, not “${line.trim()}”.`)
+      return { word, sound }
+    })
+    .filter((p) => used.has(p.word.toLowerCase()))
 }
 
-const friendIn = (all: Character[], sceneId: number): Character | undefined =>
-  all.find((c) => c.scene_id === sceneId && !c.builtin && c.locked)
-
-/** A new reel, in a scene whose narrator and one other character both have a locked voice. */
-async function createReel(engine: ReelEngine, topic: string): Promise<number | string> {
-  const all = await characters(engine)
-  const scene = all.find((c) => c.builtin && c.locked && friendIn(all, c.scene_id))?.scene_id
-  const reel = await engine.json<{ id: number | string }>('POST', '/api/reels', {
-    title: topic.slice(0, 200),
-    ...(scene === undefined ? {} : { scene_id: scene })
-  })
-  return reel.id
+/** The direction on one line each, within the engine's limit. Whole lines are dropped, not words. */
+function fitDirection(direction: string, ctx: ToolContext): string {
+  const lines = direction
+    .split('\n')
+    .map((l) => l.trim().replace(/\s+/g, ' '))
+    .filter(Boolean)
+  const all = lines.length
+  while (lines.join('\n').length > MAX_DIRECTION) lines.pop()
+  if (lines.length < all)
+    ctx.log(
+      `The scene plan was too long, so its last ${all - lines.length} lines are left out`,
+      'warn'
+    )
+  return lines.join('\n')
 }
 
 /** The reel this step already made (so a retry continues it), or a new one. */
 async function openReel(
   engine: ReelEngine,
   ctx: ToolContext,
-  topic: string
+  topic: string,
+  sceneId: number
 ): Promise<number | string> {
   const file = join(await toolDir(ctx), 'reel.json')
   const saved = await readJsonFile<{ reelId: number | string }>(file)
@@ -115,24 +138,22 @@ async function openReel(
       if (!(e instanceof EngineError) || e.status !== 404) throw e
     }
   }
-  const reelId = await createReel(engine, topic)
+  const { id: reelId } = await engine.json<{ id: number | string }>('POST', '/api/reels', {
+    title: topic.slice(0, 200),
+    scene_id: sceneId
+  })
   await writeJsonFile(file, { reelId })
   return reelId
 }
 
-/** Have a second locked voice read the friend's quoted words. */
-async function castFriend(engine: ReelEngine, ctx: ToolContext, path: string): Promise<void> {
-  const reel = await engine.json<{ scene_id: number; quote_character: string | null }>('GET', path)
-  if (reel.quote_character) return
-  const friend = friendIn(await characters(engine), reel.scene_id)
-  if (friend) await engine.json('PATCH', path, { quote_character: friend.name })
-  else ctx.log('No second locked voice was found for the friend', 'warn')
-}
-
-async function makeVoice(engine: ReelEngine, path: string): Promise<void> {
+async function makeVoice(engine: ReelEngine, path: string, say: Pronunciation[]): Promise<void> {
+  const job = await engine.json<Job>('GET', `${path}/voice/status`)
+  // The engine refuses new pronunciations mid-build, and a running build already has them.
+  if (job.status !== 'building')
+    for (const p of say)
+      await engine.json('POST', `${path}/voice/pronunciations`, { ...p, scope: 'reel' })
   let voice = await engine.json<Voice>('GET', `${path}/voice`)
   if (!voice.built || voice.stale) {
-    const job = await engine.json<Job>('GET', `${path}/voice/status`)
     if (job.status !== 'building') await engine.json('POST', `${path}/voice/build`)
     await engine.wait('Building the voice', async () => {
       const now = await engine.json<Job>('GET', `${path}/voice/status`)
@@ -150,13 +171,13 @@ async function approveStoryboard(engine: ReelEngine, path: string): Promise<void
   if (!board.approved) throw new Error('Reel Engine did not accept the storyboard approval.')
 }
 
-async function makeStoryboard(engine: ReelEngine, path: string): Promise<void> {
+async function makeStoryboard(engine: ReelEngine, path: string, direction: string): Promise<void> {
   const get = () => engine.json<Storyboard>('GET', `${path}/storyboard`)
   const board = await get()
   const planning = board.plan_status.status === 'generating'
   if (board.approved && !board.stale && !board.needs_plan && !planning) return
   if (!planning && (board.needs_plan || board.plan_status.status === 'failed'))
-    await engine.json('POST', `${path}/storyboard/generate`, {})
+    await engine.json('POST', `${path}/storyboard/generate`, direction ? { direction } : {})
   await engine.wait('Planning the shots', async () => {
     const now = await get()
     if (now.plan_status.status === 'failed') throw jobError('The storyboard', now.plan_status)
@@ -286,6 +307,8 @@ export function reelEngineMakeTool(deps: HonixDeps): ToolHandler {
       const problem = scriptProblem(script)
       if (problem) return { ok: false, text: '', error: problem }
       if (!topic) return { ok: false, text: '', error: 'The reel has no topic.' }
+      const say = pronunciations(str(o, 'sayAs') ?? '', script)
+      const direction = fitDirection(str(o, 'direction') ?? '', ctx)
       if (await isTopicUsed(deps.dataDir, topic))
         return {
           ok: false,
@@ -294,21 +317,24 @@ export function reelEngineMakeTool(deps: HonixDeps): ToolHandler {
         }
 
       const engine = await reelEngine(deps, ctx, o.address)
-      const reelId = await openReel(engine, ctx, topic)
+      const cast = await loadCast(engine)
+      const speakers = speakerProblem(script, cast)
+      if (speakers) return { ok: false, text: '', error: speakers }
+      const reelId = await openReel(engine, ctx, topic, cast.sceneId)
       const path = `/api/reels/${reelId}`
       const current = await engine.json<{ text: string }>('GET', `${path}/script`)
       if (current.text.trim() !== script)
         await engine.json('PUT', `${path}/script`, { text: script })
-      await castFriend(engine, ctx, path)
-      await makeVoice(engine, path)
-      await makeStoryboard(engine, path)
+      await makeVoice(engine, path, say)
+      await makeStoryboard(engine, path, direction)
       await render(engine, path)
       const out = await addEndCard(engine, path)
 
       ctx.log('Downloading the video')
       const video = join(await toolDir(ctx, 'video'), 'reel.mp4')
       await engine.download(`${path}/export/video.mp4`, video)
-      const { shots } = await engine.json<Storyboard>('GET', `${path}/storyboard`)
+      const board = await engine.json<Storyboard>('GET', `${path}/storyboard`)
+      const { shots } = board
       const { frames, unseen } = await saveFrames(
         deps,
         engine,
@@ -319,15 +345,66 @@ export function reelEngineMakeTool(deps: HonixDeps): ToolHandler {
       )
       if (unseen.length) ctx.log(`No frame for shot ${unseen.join(', ')} (install ffmpeg)`, 'warn')
       const text = [
-        `Made the video (reel ${reelId}). Frames:`,
-        ...frames.map(
-          (f) =>
-            `- shot ${f.shot}${f.coverId ? `, cover choice ${f.coverId}` : ''}, says "${f.text}": ${f.path}`
-        )
+        `Made the video (reel ${reelId}). A shot can be changed to:`,
+        `- character: ${board.cast.join(', ')}`,
+        `- set: ${board.sets.map((x) => `${x.id} (${x.label})`).join(', ')}`,
+        `- props: ${board.props_library.map((x) => x.id).join(', ')}`,
+        `- expression: ${Object.keys(board.expressions).join(', ')}`,
+        'Frames:',
+        ...frames.map((f) => {
+          const shot = shots[f.shot - 1]!
+          const cover = f.coverId ? `, cover choice ${f.coverId}` : ''
+          return `- shot ${f.shot}${cover}, shows ${shot.character} in ${shot.setting}, says "${f.text}": ${f.path}`
+        })
       ].join('\n')
       return { ok: true, text, json: { reelId, video, frames, unseen } }
     }
   }
+}
+
+interface Redo {
+  reelId: unknown
+  changes: { shot: number; body: Record<string, unknown> }[]
+  done: boolean
+}
+
+/** What the check says should be seen, keeping only values the engine accepts. */
+function shouldShow(show: unknown, board: Storyboard): Record<string, unknown> {
+  const o = asObject(show)
+  const body: Record<string, unknown> = {}
+  for (const key of ['pose', 'screen_text', 'subject']) {
+    const words = (str(o, key) ?? '').trim()
+    if (words) body[key] = words
+  }
+  const character = board.cast.find((c) => c.toLowerCase() === str(o, 'character')?.toLowerCase())
+  if (character) body.character = character
+  const set = str(o, 'set') ?? ''
+  if (board.sets.some((x) => x.id === set)) body.set = set
+  const expression = str(o, 'expression') ?? ''
+  if (Object.hasOwn(board.expressions, expression)) body.expression = expression
+  const props = (Array.isArray(o.props) ? o.props : []).filter((p) =>
+    board.props_library.some((x) => x.id === p)
+  )
+  if (props.length) body.props = props
+  return body
+}
+
+/** One change per flagged shot: what should be seen, or a simpler shot when the picture is broken. */
+function shotChanges(bad: unknown[], board: Storyboard): Redo['changes'] {
+  const changes = new Map<number, Record<string, unknown>>()
+  for (const flag of bad.map(asObject)) {
+    const n = Number(flag.shot)
+    const shot = board.shots[n - 1]
+    if (!shot) continue
+    const show = shouldShow(flag.show, board)
+    changes.set(
+      n,
+      Object.keys(show).length
+        ? show
+        : { camera: shot.camera === 'Medium' ? 'Wide' : 'Medium', pose: 'standing' }
+    )
+  }
+  return [...changes].map(([shot, body]) => ({ shot, body }))
 }
 
 export function reelEngineFixTool(deps: HonixDeps): ToolHandler {
@@ -356,26 +433,19 @@ export function reelEngineFixTool(deps: HonixDeps): ToolHandler {
       const path = `/api/reels/${reelId}`
       // One redo round only, even if the frame check is run again.
       const file = join(await toolDir(ctx), 'redo.json')
-      const earlier = await readJsonFile<{ reelId: unknown; shots: number[]; done: boolean }>(file)
+      const earlier = await readJsonFile<Redo>(file)
       let redo = earlier?.reelId === reelId ? earlier : null
       if (!redo) {
-        const flagged = (Array.isArray(check.bad) ? check.bad : []).map((b) =>
-          Number(asObject(b).shot)
-        )
-        const { shots } = await engine.json<Storyboard>('GET', `${path}/storyboard`)
-        const numbers = [...new Set(flagged)].filter((n) => shots[n - 1])
-        if (numbers.length) redo = { reelId, shots: numbers, done: false }
+        const board = await engine.json<Storyboard>('GET', `${path}/storyboard`)
+        const changes = shotChanges(Array.isArray(check.bad) ? check.bad : [], board)
+        if (changes.length) redo = { reelId, changes, done: false }
       }
       if (redo && !redo.done) {
         await writeJsonFile(file, redo)
         const { shots } = await engine.json<Storyboard>('GET', `${path}/storyboard`)
-        for (const n of redo.shots) {
-          const shot = shots[n - 1]!
-          ctx.log(`Making shot ${n} simpler`)
-          await engine.json('PATCH', `${path}/storyboard/shots/${shot.id}`, {
-            camera: shot.camera === 'Medium' ? 'Wide' : 'Medium',
-            pose: 'standing'
-          })
+        for (const { shot, body } of redo.changes) {
+          ctx.log(`Changing shot ${shot}`)
+          await engine.json('PATCH', `${path}/storyboard/shots/${shots[shot - 1]!.id}`, body)
         }
         await approveStoryboard(engine, path)
         await render(engine, path)
@@ -392,7 +462,7 @@ export function reelEngineFixTool(deps: HonixDeps): ToolHandler {
       const final = { video: join(dir, 'reel.mp4'), cover: join(dir, 'cover.png') }
       await engine.download(`${path}/export/video.mp4`, final.video)
       await engine.download(`${path}/export/cover.png`, final.cover)
-      const redone = redo?.shots ?? []
+      const redone = redo?.changes.map((c) => c.shot) ?? []
       const text = redone.length
         ? `Redid shot ${redone.join(', ')} and rendered again.`
         : 'No frames were flagged, so nothing was redone.'

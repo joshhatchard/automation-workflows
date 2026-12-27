@@ -141,6 +141,18 @@ export const BUILTIN_TOOL_DEFS: Record<BuiltinToolId, Omit<ToolDefinition, 'avai
       }
     }
   },
+  reel_engine_cast: {
+    id: 'reel_engine_cast',
+    name: 'Get the cast',
+    description: 'List the Reel Engine characters who can speak in a reel. Changes nothing.',
+    category: 'media',
+    source: 'builtin',
+    inputSchema: {
+      type: 'object',
+      properties: { address: { type: 'string' } },
+      required: ['address']
+    }
+  },
   reel_engine_make: {
     id: 'reel_engine_make',
     name: 'Make the video',
@@ -152,7 +164,9 @@ export const BUILTIN_TOOL_DEFS: Record<BuiltinToolId, Omit<ToolDefinition, 'avai
       properties: {
         address: { type: 'string' },
         script: { type: 'string' },
-        topic: { type: 'string' }
+        topic: { type: 'string' },
+        direction: { type: 'string', description: 'Where each line happens and who is shown.' },
+        sayAs: { type: 'string', description: 'How to say words, one "word = sound" per line.' }
       },
       required: ['address', 'script', 'topic']
     }
@@ -160,7 +174,7 @@ export const BUILTIN_TOOL_DEFS: Record<BuiltinToolId, Omit<ToolDefinition, 'avai
   reel_engine_fix: {
     id: 'reel_engine_fix',
     name: 'Redo bad shots',
-    description: 'Simplify flagged shots, render once more, set the cover and download the result.',
+    description: 'Change flagged shots, render once more, set the cover and download the result.',
     category: 'media',
     source: 'builtin',
     inputSchema: {

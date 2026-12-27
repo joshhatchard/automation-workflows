@@ -12,6 +12,7 @@ export const BUILTIN_TOOL_IDS = [
   'text_to_speech',
   'tiktok_outliers',
   'hook_bank',
+  'reel_engine_cast',
   'reel_engine_make',
   'reel_engine_fix',
   'save_reel'

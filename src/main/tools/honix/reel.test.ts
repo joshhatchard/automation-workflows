@@ -3,11 +3,24 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { makeCtx, NO_BINS } from '../test-utils'
 import { isTopicUsed, markTopicUsed } from './bank'
-import { reelEngineFixTool, reelEngineMakeTool, saveReelTool, scriptProblem } from './reel'
+import { reelEngineCastTool, speakerProblem } from './cast'
+import {
+  pronunciations,
+  reelEngineFixTool,
+  reelEngineMakeTool,
+  saveReelTool,
+  scriptProblem
+} from './reel'
 import type { Frame } from './reel'
 import { fakeDeps, fakeEngine, KEY } from './test-fakes'
 
-const input = { address: 'https://engine.test/', script: 'Line one\nLine two', topic: 'Socks' }
+const input = {
+  address: 'https://engine.test/',
+  script: 'You ask Honix.\nMaya: "Hone what?"',
+  topic: 'Socks',
+  direction: '1. Library.  Main looks at a phone.\n\n2. Library. Maya shrugs.',
+  sayAs: 'Honix = Hone-ix\nGIF = jif'
+}
 type Made = { reelId: number; video: string; frames: Frame[]; unseen: number[] }
 
 async function setup(engine = fakeEngine()) {
@@ -21,6 +34,57 @@ describe('script check', () => {
     expect(scriptProblem('word '.repeat(131))).toContain('131 words')
     expect(scriptProblem('a\n'.repeat(15))).toContain('15 lines')
     expect(scriptProblem('a \u2014 b')).toContain('em dash')
+  })
+})
+
+describe('speakers', () => {
+  const cast = {
+    sceneId: 2,
+    narrator: { scene_id: 2, name: 'Main', builtin: true, locked: true },
+    others: [{ scene_id: 2, name: 'Fat Dave', builtin: false, locked: true }]
+  }
+
+  it('accepts the cast, and colons in narration', () => {
+    const script = 'Launch day: one sign-up.\nFat Dave: "Nice."\nfat dave: Cool.'
+    expect(speakerProblem(script, cast)).toBe('')
+  })
+
+  it('names a speaker who is not in the cast', () => {
+    expect(speakerProblem('Priya: "No."', cast)).toContain('“Priya” speaks')
+    expect(speakerProblem('Your mum: "No."', cast)).toContain('“Your mum” speaks')
+    expect(speakerProblem('Priya: No.', cast)).toContain('(Main, Fat Dave)')
+  })
+
+  it('does not let quoted words go unnamed', () => {
+    expect(speakerProblem('a\nYou say "fine".', cast)).toContain('Line 2')
+  })
+})
+
+describe('pronunciations', () => {
+  it('keeps the words the script uses', () => {
+    expect(pronunciations('Honix = Hone-ix\n\nGIF = jif', 'Ask honix.')).toEqual([
+      { word: 'Honix', sound: 'Hone-ix' }
+    ])
+  })
+
+  it('explains a line it cannot read', () => {
+    expect(() => pronunciations('Honix: Hone-ix', 'a')).toThrow('word = sound')
+  })
+})
+
+describe('reel_engine_cast', () => {
+  it('lists the narrator and the others from the fullest scene', async () => {
+    const { deps, ctx } = await setup()
+    const r = await reelEngineCastTool(deps).execute({ address: input.address }, ctx)
+    expect(r.json).toEqual({ narrator: 'Main', others: ['Maya', 'Sam'] })
+    expect(r.text).toContain('- Maya: glasses')
+  })
+
+  it('needs two other voices', async () => {
+    const { deps, ctx } = await setup(fakeEngine({ locked: false }))
+    await expect(reelEngineCastTool(deps).execute({ address: input.address }, ctx)).rejects.toThrow(
+      'Lock voices'
+    )
   })
 })
 
@@ -38,20 +102,40 @@ describe('reel_engine_make', () => {
     ])
     expect(json.unseen).toEqual([])
     for (const f of json.frames) expect(await readFile(f.path, 'utf8')).toBe('jpg')
-    expect(engine.state.reelPatch).toEqual({ quote_character: 'Sam' })
+    expect(engine.state.reel).toEqual({ title: 'Socks', scene_id: 2 })
+    expect(engine.state.said).toEqual([{ word: 'Honix', sound: 'Hone-ix', scope: 'reel' }])
+    expect(engine.state.direction).toBe(
+      '1. Library. Main looks at a phone.\n2. Library. Maya shrugs.'
+    )
+    expect(r.text).toContain('shows Main in Dorm room')
+    expect(engine.state.script).toBe(input.script)
     expect(engine.state.card).toBe(true)
     expect(logs).toContain('Rendering: Clips (1 of 3)')
     expect(JSON.stringify([r, logs])).not.toContain(KEY)
   })
 
   it('uses the engine’s frames without ffmpeg and says which shots it could not see', async () => {
-    const engine = fakeEngine({ locked: false })
+    const engine = fakeEngine()
     const deps = await fakeDeps({ fetch: engine.fetch, bins: NO_BINS })
     const { ctx } = await makeCtx()
     const json = (await reelEngineMakeTool(deps).execute(input, ctx)).json as Made
     expect(json.unseen).toEqual([2, 3])
     expect(await readFile(json.frames[0]!.path, 'utf8')).toBe('small jpg')
-    expect(engine.state.reelPatch).toEqual({})
+  })
+
+  it('stops before anything is built when a speaker is not in the cast', async () => {
+    const { engine, deps, ctx } = await setup()
+    const r = await reelEngineMakeTool(deps).execute({ ...input, script: 'Priya: "No."' }, ctx)
+    expect(r.error).toContain('“Priya” speaks')
+    expect(engine.calls.map((c) => c.init?.method ?? 'GET')).toEqual(['GET'])
+  })
+
+  it('leaves out whole lines of a plan that is too long', async () => {
+    const { engine, deps, ctx, logs } = await setup()
+    const direction = Array.from({ length: 5 }, (_, i) => `${i + 1}. ${'x'.repeat(600)}`).join('\n')
+    await reelEngineMakeTool(deps).execute({ ...input, direction }, ctx)
+    expect(String(engine.state.direction).split('\n')).toHaveLength(3)
+    expect(logs.join()).toContain('last 2 lines are left out')
   })
 
   it('carries on with the same reel after a failed render', async () => {
@@ -128,7 +212,40 @@ describe('reel_engine_fix', () => {
     expect(await readFile((r.json as { cover: string }).cover, 'utf8')).toBe('png f1')
   })
 
-  it('simplifies flagged shots and renders once more, never twice', async () => {
+  it('asks for what should be seen, keeping only values the engine takes', async () => {
+    const { engine, run } = await made()
+    await run({
+      ...check([]),
+      bad: [
+        {
+          shot: 1,
+          problem: 'wrong person',
+          show: {
+            character: 'maya',
+            set: 'library',
+            props: ['laptop', 'unicorn'],
+            expression: 'smug',
+            screen_text: ' where is the deck '
+          }
+        },
+        { shot: 2, problem: 'wrong place', show: { set: 'moon' } }
+      ]
+    })
+    expect(engine.state.patches).toEqual([
+      {
+        shot: 's1',
+        body: {
+          screen_text: 'where is the deck',
+          character: 'Maya',
+          set: 'library',
+          props: ['laptop']
+        }
+      },
+      { shot: 's2', body: { camera: 'Medium', pose: 'standing' } }
+    ])
+  })
+
+  it('simplifies broken shots and renders once more, never twice', async () => {
     const { engine, run } = await made()
     expect((await run(check([2, 2, 99]))).json).toMatchObject({ redone: [2] })
     expect(engine.state.patches).toEqual([
