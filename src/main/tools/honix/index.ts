@@ -1,5 +1,5 @@
 import type { ToolHandler } from '@shared/types'
-import { hookBankTool } from './bank'
+import { hookBankTool, nextHonixScriptTool, saveHonixChoicesTool } from './bank'
 import { reelEngineCastTool } from './cast'
 import type { HonixDeps } from './deps'
 import { tiktokOutliersTool } from './outliers'
@@ -11,6 +11,8 @@ export function createHonixHandlers(deps: HonixDeps): ToolHandler[] {
   return [
     tiktokOutliersTool(deps),
     hookBankTool(deps),
+    saveHonixChoicesTool(deps),
+    nextHonixScriptTool(deps),
     reelEngineCastTool(deps),
     reelEngineMakeTool(deps),
     reelEngineFixTool(deps),

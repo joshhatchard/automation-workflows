@@ -12,6 +12,8 @@ export const BUILTIN_TOOL_IDS = [
   'text_to_speech',
   'tiktok_outliers',
   'hook_bank',
+  'honix_save_choices',
+  'honix_next_script',
   'reel_engine_cast',
   'reel_engine_make',
   'reel_engine_fix',
