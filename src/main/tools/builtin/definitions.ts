@@ -177,6 +177,18 @@ export const BUILTIN_TOOL_DEFS: Record<BuiltinToolId, Omit<ToolDefinition, 'avai
       required: ['picks', 'scripts']
     }
   },
+  honix_finish_build: {
+    id: 'honix_finish_build',
+    name: 'Finish script build',
+    description: 'Mark a claimed Honix script as built.',
+    category: 'data',
+    source: 'builtin',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, folder: { type: 'string' } },
+      required: ['id', 'folder']
+    }
+  },
   reel_engine_cast: {
     id: 'reel_engine_cast',
     name: 'Get the cast',

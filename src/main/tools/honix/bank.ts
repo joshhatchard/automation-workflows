@@ -298,3 +298,22 @@ export function prepareHonixReviewTool(): ToolHandler {
     }
   }
 }
+
+export function finishHonixBuildTool(deps: HonixDeps): ToolHandler {
+  return {
+    definition: {
+      ...BUILTIN_TOOL_DEFS.honix_finish_build,
+      available: true,
+      outputDescription: 'The completed script.'
+    },
+    async execute(input): Promise<ToolResult> {
+      const o = asObject(input)
+      const id = str(o, 'id')
+      const folder = str(o, 'folder')
+      if (!id || !folder) throw new Error('A script id and saved reel folder are needed.')
+      const script = await markHonixScript(deps.dataDir, id, 'built', { folder })
+      if (!script) throw new Error(`Could not find claimed script ${id}.`)
+      return { ok: true, text: `Built ${script.topic}.`, json: script }
+    }
+  }
+}

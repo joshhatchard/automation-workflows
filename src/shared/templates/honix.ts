@@ -204,6 +204,13 @@ export function buildHonixReels() {
     tags: ['content', 'reels'],
     inputs: [
       {
+        key: 'facts',
+        label: 'Honix facts (the only claims allowed)',
+        type: 'longtext',
+        required: true,
+        defaultValue: FACTS
+      },
+      {
         key: 'accounts',
         label: 'TikTok accounts to learn from, one per line',
         type: 'longtext',
@@ -488,6 +495,9 @@ export const honixReelsTemplate: WorkflowTemplate = {
 
 const SCRIPT_BATCH_RULES = `${WRITING_RULES}
 
+Approved examples follow. Copy voice and clarity, never subjects, objects or lines.
+${APPROVED_EXAMPLES.map((example) => `<example>\n${example}\n</example>`).join('\n')}
+
 You are writing a batch. Return a JSON list keyed by the stable id from each plan. For every item return id, title, premise, topic, hook, script and twistLine. twistLine is copied exactly from one line in script. Never lose, merge or rename an id. A premise not about building the wrong thing is not worse for leaving Honix out. Keep the line that says the twist plain.`
 
 const JUDGE_RULES = `You are a harsh judge. Rank scripts by how funny and relatable they are on first hearing. A script a stranger would not follow goes below every script they would, however funny it is. Return exactly the number asked for. Do not retype scripts: return their ids and one plain sentence on why each could work.`
@@ -704,6 +714,13 @@ export function buildHonixBuild() {
     tags: ['content', 'reels'],
     inputs: [
       {
+        key: 'facts',
+        label: 'Honix facts (the only claims allowed)',
+        type: 'longtext',
+        required: true,
+        defaultValue: FACTS
+      },
+      {
         key: 'address',
         label: 'Reel Engine address',
         type: 'url',
@@ -752,12 +769,27 @@ export function buildHonixBuild() {
   })
   const frames = step('agent', 'Check the frames', 1, 1, {
     instructions:
-      'Check the frames against the script and return { framesSeen, bad, cover }. Open every listed frame.',
-    inputTemplate: `${ref(make)}\nScript:\n${ref(next, 'json.script')}`,
+      'Open every frame file listed with the Read tool and look at it. Flag a shot when the picture is broken (a character cut off or inside an object, a face or body badly deformed, the camera inside a wall, nothing visible, text that cannot be read), or when it does not match its words and the scene plan: the wrong person, the wrong place, or the object the line is about is missing. Then pick the best cover among the frames marked as a cover choice: a clear face, readable, not flagged. Report how many frames you actually opened.',
+    inputTemplate: `Script:\n${ref(next, 'json.script')}\n\n${ref(make)}`,
     model: model('sonnet'),
     tools: ['file_read'],
     outputFormat: 'json',
-    jsonSchema: { type: 'object' },
+    jsonSchema: {
+      type: 'object',
+      properties: {
+        framesSeen: { type: 'integer' },
+        bad: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { shot: { type: 'integer' }, problem: { type: 'string' } },
+            required: ['shot', 'problem']
+          }
+        },
+        cover: { type: 'string' }
+      },
+      required: ['framesSeen', 'bad', 'cover']
+    },
     maxTurns: 40
   })
   const redo = step('tool', 'Redo bad shots', 2, 1, {
@@ -766,8 +798,8 @@ export function buildHonixBuild() {
   })
   const caption = step('agent', 'Write the caption', 3, 1, {
     instructions:
-      'Write a plain short caption for this reel. Mention honix.app once. No em dashes or emoji.',
-    inputTemplate: ref(next, 'json.script'),
+      'Write the post caption for this reel: one hook line, one or two short lines, then 4 to 6 hashtags. Mention honix.app once. Claim nothing about Honix beyond the facts. No em dashes and no emoji. Reply with the caption and nothing else.',
+    inputTemplate: `Script:\n${ref(next, 'json.script')}\n\nHonix facts:\n{{trigger.facts}}`,
     model: model('sonnet'),
     outputFormat: 'text',
     maxTurns: 6
@@ -783,7 +815,11 @@ export function buildHonixBuild() {
       outputDir: '{{trigger.folder}}'
     }
   })
-  const chain = [start, next, cast, plan, make, frames, redo, caption, save]
+  const finish = step('tool', 'Mark script built', 1, 2, {
+    toolId: 'honix_finish_build',
+    params: { id: ref(next, 'json.id'), folder: ref(save, 'json.folder') }
+  })
+  const chain = [start, next, cast, plan, make, frames, redo, caption, save, finish]
   for (let i = 1; i < chain.length; i++) link(chain[i - 1]!, chain[i]!)
   return wf
 }

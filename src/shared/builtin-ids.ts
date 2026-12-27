@@ -15,6 +15,7 @@ export const BUILTIN_TOOL_IDS = [
   'honix_save_choices',
   'honix_next_script',
   'honix_prepare_review',
+  'honix_finish_build',
   'reel_engine_cast',
   'reel_engine_make',
   'reel_engine_fix',
