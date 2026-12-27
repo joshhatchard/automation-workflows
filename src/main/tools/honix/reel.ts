@@ -147,20 +147,26 @@ async function openReel(
 }
 
 async function makeVoice(engine: ReelEngine, path: string, say: Pronunciation[]): Promise<void> {
-  const job = await engine.json<Job>('GET', `${path}/voice/status`)
-  // The engine refuses new pronunciations mid-build, and a running build already has them.
-  if (job.status !== 'building')
-    for (const p of say)
-      await engine.json('POST', `${path}/voice/pronunciations`, { ...p, scope: 'reel' })
-  let voice = await engine.json<Voice>('GET', `${path}/voice`)
-  if (!voice.built || voice.stale) {
-    if (job.status !== 'building') await engine.json('POST', `${path}/voice/build`)
-    await engine.wait('Building the voice', async () => {
+  const settled = () =>
+    engine.wait('Building the voice', async () => {
       const now = await engine.json<Job>('GET', `${path}/voice/status`)
       if (now.status === 'failed') throw jobError('The voice', now)
       return now.status === 'idle' ? { value: true } : { job: now }
     })
-    voice = await engine.json<Voice>('GET', `${path}/voice`)
+  const get = () => engine.json<Voice>('GET', `${path}/voice`)
+  // A build that failed last time is tried again below, so only wait for one that is running.
+  const job = await engine.json<Job>('GET', `${path}/voice/status`)
+  if (job.status === 'building') await settled()
+  // Adding a pronunciation starts a build by itself, and the engine refuses anything else mid-build.
+  for (const p of say) {
+    await engine.json('POST', `${path}/voice/pronunciations`, { ...p, scope: 'reel' })
+    await settled()
+  }
+  let voice = await get()
+  if (!voice.built || voice.stale) {
+    await engine.json('POST', `${path}/voice/build`)
+    await settled()
+    voice = await get()
     if (!voice.built) throw new Error('The voice stopped before it finished. Retry this step.')
   }
   if (!voice.approved) await engine.json('POST', `${path}/voice/approve`)

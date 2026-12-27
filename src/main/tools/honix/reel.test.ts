@@ -144,6 +144,21 @@ describe('reel_engine_make', () => {
     await expect(reelEngineMakeTool(deps).execute(input, ctx)).rejects.toThrow('The Mac is offline')
     expect((await reelEngineMakeTool(deps).execute(input, ctx)).ok).toBe(true)
     expect(engine.state.reels).toBe(1)
+    expect(engine.state.renders).toBe(2)
+  })
+
+  it('lets each pronunciation finish the build it starts', async () => {
+    const { engine, deps, ctx } = await setup()
+    const sayAs = 'Honix = Hone-ix\nMain = Mayn'
+    const script = `${input.script}\nHonix is the main thing.`
+    expect((await reelEngineMakeTool(deps).execute({ ...input, script, sayAs }, ctx)).ok).toBe(true)
+    expect(engine.state.said).toHaveLength(2)
+    expect(engine.calls.filter((c) => c.url.endsWith('/voice/build'))).toHaveLength(0)
+  })
+
+  it('starts the voice itself when there is nothing to pronounce', async () => {
+    const { engine, deps, ctx } = await setup()
+    expect((await reelEngineMakeTool(deps).execute({ ...input, sayAs: '' }, ctx)).ok).toBe(true)
     expect(engine.calls.filter((c) => c.url.endsWith('/voice/build'))).toHaveLength(1)
   })
 

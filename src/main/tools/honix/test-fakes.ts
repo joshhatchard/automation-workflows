@@ -139,9 +139,13 @@ export function fakeEngine(o: { locked?: boolean; endCard?: string } = {}) {
       case 'GET /voice':
         return json({ built: s.built, approved: s.voiceOk, stale: false })
       case 'POST /voice/pronunciations':
+        if (s.building) return json({ error: 'wait for the voice to finish building' }, 409)
         s.said.push(body)
+        // Like the real engine: missing takes start building straight away.
+        if (!s.built) s.building = true
         return json({})
       case 'POST /voice/build':
+        if (s.building) return json({ error: 'voice is already being built for this reel' }, 409)
         s.building = true
         return json({ status: 'building' }, 202)
       case 'GET /voice/status':
