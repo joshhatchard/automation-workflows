@@ -22,7 +22,7 @@ CLEAR FIRST, THEN FUNNY
 - Start from a premise: one sentence of the form "You did X because you believed Y, but Z." A stranger must get it and smile before any joke is added. If it needs a second sentence, pick another premise.
 - Z is the twist. Some line says Z out loud in plain words. Never leave it to be worked out from an action, a gesture or a hint. Example of the failure: a client "points at a box in her booking software. Tick. Done!" never says the software already did what you spent seven weeks building, so nobody gets it. The fix is a person saying: "Oh, my booking software already does that."
 - One thread. Everything in the script is there because the premise needs it. No side purchase, prop or running gag that the premise would survive without.
-- What tends to work best, though not every time: open on "You" in a small annoying situation the viewer has been in themselves (nine subscriptions, leftovers gone from the fridge), then build a silly app to fix it. Honix comes up in the middle, and the twist after it is that nobody wanted the app. Mix in other openings and shapes.
+- What tends to work best, though not every time: open on "You" in a small annoying situation the viewer has been in themselves (nine subscriptions, leftovers gone from the fridge), then build a silly app to fix it. Honix comes up in the middle, and the twist after it is that nobody wanted the app. The narrator gloats about the idea ("your genius brain decides", "you're a visionary"). A friend thinks it is stupid and says so, fed up and swearing, and tells you to just look on Honix. You brush it off ("Nah. She just doesn't get it."). You launch, nobody uses it, and the friend says the obvious reason why. Then the problem from line 1 gets you again. Reword the gloat, the insult and the brush off every time, and mix in other openings and shapes.
 - By the end of line 2 the viewer knows who you are, what you are doing and why you think it is a good idea.
 - Every line follows from the last by "so" or "but". If "and then" is the only link, cut the line.
 - Use the words people say out loud. No compressed or clever phrasing that has to be decoded, such as "a complaint is about to pay you".
@@ -31,7 +31,7 @@ CLEAR FIRST, THEN FUNNY
 FUNNY
 - The laugh is recognition: your reasoning is stupid in a way the viewer has reasoned too. Say the reasoning.
 - It gets worse in steps, and each step is your own doing.
-- The other person is calm and reasonable. They say the obvious thing.
+- The other person says the obvious thing, either calm and reasonable or blunt and fed up with you.
 - The best endings bring back something from the first few lines in a way that makes it worse. A mild remark is not an ending.
 - The last line is the hardest hit and is about the premise itself: you doubling down, or a petty thought about what you just lost. If it is about an object, that object is what the story was about from the start. No lesson, no summary.
 - Swear in your inner voice two or three times, never in line 1.
@@ -65,6 +65,18 @@ You paid extra for that fucking tomato.`
 
 export const APPROVED_EXAMPLES = [
   APPROVED_EXAMPLE,
+  `You've lost your keys again, and you're already late.
+So your genius brain decides to build an app that remembers where you put things.
+Every time you put something down, you just type in where.
+Your flatmate Maya thinks it's the dumbest thing she's ever heard.
+Maya: "Bro, just look on Honix and see if anyone would actually do that. It takes two seconds."
+Nah. She just doesn't get it.
+Two months later, you launch, and nobody uses it.
+Maya: "If I remembered to type it in, I'd remember where I fucking put it."
+Fuck.
+Doesn't matter. At least you'll never lose your keys again.
+You just need to check the app.
+Where's your fucking phone?`,
   `You have an app idea, and you can't tell anyone, or they'll steal it.
 Your flatmate Sam asks what you're working on.
 You make him sign a contract first. He signs it Batman.

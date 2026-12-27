@@ -128,7 +128,7 @@ describe('Honix workflows', () => {
     expect(WRITING_RULES).toContain('such as "a complaint is about to pay you"')
     expect(WRITING_RULES).toContain('Others: building for yourself, friends being polite')
     expect(WRITING_RULES).toContain('do not explain with "because" in every line')
-    expect(APPROVED_EXAMPLES).toHaveLength(5)
+    expect(APPROVED_EXAMPLES).toHaveLength(6)
   })
 
   it('passes rules and examples once to each writing step', () => {
@@ -138,7 +138,7 @@ describe('Honix workflows', () => {
       expect(node?.kind).toBe('agent')
       if (node?.kind === 'agent') {
         expect(node.config.instructions).toContain(WRITING_RULES)
-        expect(node.config.instructions.match(/<example>/g)).toHaveLength(5)
+        expect(node.config.instructions.match(/<example>/g)).toHaveLength(6)
       }
     }
   })
