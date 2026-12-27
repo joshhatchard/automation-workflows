@@ -22,6 +22,7 @@ CLEAR FIRST, THEN FUNNY
 - Start from a premise: one sentence of the form "You did X because you believed Y, but Z." A stranger must get it and smile before any joke is added. If it needs a second sentence, pick another premise.
 - Z is the twist. Some line says Z out loud in plain words. Never leave it to be worked out from an action, a gesture or a hint. Example of the failure: a client "points at a box in her booking software. Tick. Done!" never says the software already did what you spent seven weeks building, so nobody gets it. The fix is a person saying: "Oh, my booking software already does that."
 - One thread. Everything in the script is there because the premise needs it. No side purchase, prop or running gag that the premise would survive without.
+- What tends to work best, though not every time: open on "You" in a small annoying situation the viewer has been in themselves (nine subscriptions, leftovers gone from the fridge), then build a silly app to fix it. Honix comes up in the middle, and the twist after it is that nobody wanted the app. Mix in other openings and shapes.
 - By the end of line 2 the viewer knows who you are, what you are doing and why you think it is a good idea.
 - Every line follows from the last by "so" or "but". If "and then" is the only link, cut the line.
 - Use the words people say out loud. No compressed or clever phrasing that has to be decoded, such as "a complaint is about to pay you".
