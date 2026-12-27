@@ -94,6 +94,23 @@ describe('human step helpers', () => {
     )
   })
 
+  it('rejects edited review scripts over their shared limits', () => {
+    const review: HumanField[] = [
+      {
+        key: 'scripts',
+        label: 'Scripts',
+        type: 'review',
+        maxWords: 1,
+        reviewOptions: [{ id: 'a', title: 'Too long', premise: 'p', script: 'Fine.' }]
+      }
+    ]
+    expect(() =>
+      normaliseHumanValues(review, {
+        scripts: [{ id: 'a', status: 'approved', script: 'two words' }]
+      })
+    ).toThrow('Too long: The script has 2 words (most 1).')
+  })
+
   it('renders answers as "Label: value" lines', () => {
     expect(
       fieldsAsText(fields, {

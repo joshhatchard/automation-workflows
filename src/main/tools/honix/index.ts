@@ -1,6 +1,7 @@
 import type { ToolHandler } from '@shared/types'
 import {
   finishHonixBuildTool,
+  checkHonixScriptsTool,
   hookBankTool,
   honixReaderScriptsTool,
   nextHonixScriptTool,
@@ -21,6 +22,7 @@ export function createHonixHandlers(deps: HonixDeps): ToolHandler[] {
     honixReaderScriptsTool(),
     saveHonixChoicesTool(deps),
     nextHonixScriptTool(deps),
+    checkHonixScriptsTool(),
     prepareHonixReviewTool(),
     finishHonixBuildTool(deps),
     reelEngineCastTool(deps),

@@ -1,11 +1,13 @@
 import { join } from 'node:path'
 import type { ToolHandler, ToolResult } from '@shared/types'
+import { honixScriptProblem } from '@shared/honix'
 import { BUILTIN_TOOL_DEFS } from '../builtin/definitions'
 import { slug } from '../builtin/deps'
 import { asObject, str } from '../input'
 import { readJsonFile, writeJsonFile } from '../json'
 import type { HonixDeps } from './deps'
 import type { OutlierVideo } from './outliers'
+import { speakerProblem, type Cast } from './cast'
 
 /** Newest hooks handed to the topic step. */
 const HOOKS_SHOWN = 60
@@ -212,10 +214,105 @@ export function saveHonixChoicesTool(deps: HonixDeps): ToolHandler {
         return { ...(original ?? {}), ...choice }
       })
       const scripts = await saveHonixChoices(deps.dataDir, joined)
+      const approved = joined.filter(
+        (script) => str(asObject(script), 'status') === 'approved'
+      ).length
+      const rejected = joined.filter(
+        (script) => str(asObject(script), 'status') === 'rejected'
+      ).length
       return {
         ok: true,
-        text: scripts.length ? `Saved ${scripts.length} script choices.` : 'Nothing was added.',
+        text:
+          approved > 0
+            ? `Added ${approved} to the build list.`
+            : `Nothing was added. You rejected all ${rejected}.`,
         json: { scripts }
+      }
+    }
+  }
+}
+
+function castFromInput(raw: unknown): Cast | undefined {
+  const input = asObject(raw)
+  const narrator = str(input, 'narrator')
+  const others = Array.isArray(input.others) ? input.others : []
+  if (!narrator || !others.every((name) => typeof name === 'string')) return undefined
+  return {
+    sceneId: 0,
+    narrator: { scene_id: 0, name: narrator, builtin: true, locked: true },
+    others: others.map((name) => ({ scene_id: 0, name, builtin: false, locked: true }))
+  }
+}
+
+/** Keep agent rewrites attached to the original plan, never to agent-invented metadata. */
+export function checkHonixScriptsTool(): ToolHandler {
+  return {
+    definition: { ...BUILTIN_TOOL_DEFS.honix_check_scripts, available: true },
+    async execute(input, ctx): Promise<ToolResult> {
+      const o = asObject(input)
+      const previous = Array.isArray(o.previous) ? o.previous.map(asObject) : []
+      const returned = Array.isArray(o.scripts) ? o.scripts.map(asObject) : []
+      const cast = castFromInput(o.cast)
+      const firstCheck = previous.some((script) => typeof script.script !== 'string')
+      const byId = new Map<string, Record<string, unknown>>()
+      for (const script of returned) {
+        const id = str(script, 'id')
+        if (id && !byId.has(id)) byId.set(id, script)
+      }
+      const scripts: Record<string, unknown>[] = []
+      for (const prior of previous) {
+        const oldId = str(prior, 'id')
+        if (!oldId) continue
+        const candidate = byId.get(oldId)
+        const title = str(prior, 'title') ?? oldId
+        const fail = (reason: string) => ctx.log(`${title}: ${reason}`, 'warn')
+        if (!candidate) {
+          if (firstCheck) fail('the agent returned no script')
+          else {
+            fail('the agent returned no script; keeping the previous checked script')
+            scripts.push(prior)
+          }
+          continue
+        }
+        const text = str(candidate, 'script') ?? ''
+        let reason = honixScriptProblem(text)
+        if (!reason && cast) reason = speakerProblem(text, cast)
+        const twist = str(candidate, 'twistLine') ?? ''
+        const line = text
+          .split('\n')
+          .map((item) => item.trim())
+          .find((item) => {
+            if (item === twist.trim()) return true
+            const spoken = /^[^:]+:\s*(.*)$/.exec(item)?.[1]?.trim()
+            return spoken === twist.trim()
+          })
+        if (!reason && !line) reason = 'the twistLine is not a line in the script'
+        if (reason) {
+          if (firstCheck) fail(reason)
+          else {
+            fail(`${reason}; keeping the previous checked script`)
+            scripts.push(prior)
+          }
+          continue
+        }
+        scripts.push({
+          id: firstCheck ? `${ctx.runId.slice(0, 8)}-${oldId}` : oldId,
+          title: str(prior, 'title') ?? '',
+          premise: str(prior, 'premise') ?? '',
+          topic: str(prior, 'topic') ?? '',
+          hook: str(prior, 'hook') ?? '',
+          script: text,
+          twistLine: line
+        })
+      }
+      if (!scripts.length) throw new Error('None of the scripts were usable. Run it again.')
+      return {
+        ok: true,
+        text: `${scripts.length} scripts checked.`,
+        json: {
+          scripts,
+          forReader: scripts.map((script) => ({ id: script.id, script: script.script }))
+        }
       }
     }
   }
@@ -271,7 +368,11 @@ export function prepareHonixReviewTool(): ToolHandler {
       const o = asObject(input)
       const source = Array.isArray(o.scripts) ? o.scripts.map(asObject) : []
       const picks = Array.isArray(o.picks) ? o.picks.map(asObject) : []
-      const count = typeof o.count === 'number' ? o.count : source.length
+      const supplied = typeof o.count === 'number' ? o.count : Number(str(o, 'count'))
+      const count = Math.min(
+        10,
+        Math.max(1, Number.isFinite(supplied) ? Math.floor(supplied) : source.length)
+      )
       const byId = new Map(source.map((script) => [str(script, 'id'), script]))
       const seen = new Set<string>()
       const options: Record<string, unknown>[] = []

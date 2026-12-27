@@ -1,6 +1,7 @@
 import { upstreamIds } from '@shared/graph'
 import { resolveRef, renderTemplate, stringifyValue, type TemplateContext } from '@shared/template'
 import type { HumanField, NodeId, NodeOutput, ReviewOption, Run, WorkflowNode } from '@shared/types'
+import { honixScriptProblem } from '@shared/honix'
 
 /**
  * Pure helpers the engine uses to turn finished steps into the inputs of the
@@ -222,6 +223,11 @@ export function normaliseHumanValues(
           ids.add(id)
           if (typeof choice.script !== 'string' || !choice.script.trim())
             problems.push(`${f.label} has an empty edited script.`)
+          else {
+            const option = f.reviewOptions?.find((item) => item.id === id)
+            const problem = option && honixScriptProblem(choice.script, f)
+            if (problem) problems.push(`${option.title}: ${problem}`)
+          }
           if (choice.note !== undefined && typeof choice.note !== 'string')
             problems.push(`${f.label} has an invalid note.`)
         }

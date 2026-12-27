@@ -14,6 +14,7 @@ export const BUILTIN_TOOL_IDS = [
   'hook_bank',
   'honix_save_choices',
   'honix_next_script',
+  'honix_check_scripts',
   'honix_prepare_review',
   'honix_finish_build',
   'reel_engine_cast',

@@ -1,4 +1,5 @@
 import type { HumanField } from '@shared/types'
+import { honixScriptProblem } from '@shared/honix'
 
 /**
  * Form state for a human step or the start form. Values stay in their "editing"
@@ -29,7 +30,11 @@ export function initialValue(field: HumanField): FieldValue {
     case 'confirm':
       return d === true
     case 'review':
-      return (field.reviewOptions ?? []).map((option) => ({ id: option.id, script: option.script, note: '' }))
+      return (field.reviewOptions ?? []).map((option) => ({
+        id: option.id,
+        script: option.script,
+        note: ''
+      }))
     default:
       return d === undefined || d === null ? '' : String(d)
   }
@@ -74,10 +79,21 @@ export function validateValues(fields: HumanField[], values: FieldValues): Recor
       continue
     }
     if (f.type === 'review' && Array.isArray(v)) {
-      const missing = (f.reviewOptions ?? []).filter((option) =>
-        !v.some((choice) => typeof choice === 'object' && choice.id === option.id && choice.status)
+      const choices = v as ReviewDecision[]
+      const missing = (f.reviewOptions ?? []).filter(
+        (option) => !choices.some((choice) => choice.id === option.id && choice.status)
       )
-      if (missing.length) errors[f.key] = `Choose Approve or Reject for: ${missing.map((x) => x.title).join(', ')}.`
+      if (missing.length)
+        errors[f.key] = `Choose Approve or Reject for: ${missing.map((x) => x.title).join(', ')}.`
+      const bad = choices.find((choice) => {
+        const option = f.reviewOptions?.find((item) => item.id === choice.id)
+        return option && honixScriptProblem(choice.script, f).length > 0
+      })
+      if (bad) {
+        const title =
+          f.reviewOptions?.find((option) => option.id === bad.id)?.title ?? 'this script'
+        errors[f.key] = `${title}: ${honixScriptProblem(bad.script, f)}`
+      }
     }
     if (f.type === 'number' && typeof v === 'string' && !Number.isFinite(Number(v.trim()))) {
       errors[f.key] = 'Use a number.'

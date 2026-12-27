@@ -161,6 +161,23 @@ export const BUILTIN_TOOL_DEFS: Record<BuiltinToolId, Omit<ToolDefinition, 'avai
     source: 'builtin',
     inputSchema: { type: 'object', properties: {} }
   },
+  honix_check_scripts: {
+    id: 'honix_check_scripts',
+    name: 'Check Honix scripts',
+    description: 'Keep valid, canonical Honix scripts after an agent writes them.',
+    category: 'data',
+    source: 'builtin',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scripts: { type: 'array', items: { type: 'object' } },
+        previous: { type: 'array', items: { type: 'object' } },
+        cast: { type: 'object' },
+        address: { type: 'string' }
+      },
+      required: ['scripts', 'previous', 'cast']
+    }
+  },
   honix_prepare_review: {
     id: 'honix_prepare_review',
     name: 'Prepare script review',

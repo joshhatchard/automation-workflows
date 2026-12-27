@@ -2,6 +2,7 @@ import { copyFile, mkdir, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ToolContext, ToolHandler, ToolResult } from '@shared/types'
+import { honixScriptProblem } from '@shared/honix'
 import { BUILTIN_TOOL_DEFS } from '../builtin/definitions'
 import { slug, toolDir } from '../builtin/deps'
 import { asObject, str } from '../input'
@@ -11,8 +12,6 @@ import { loadCast, speakerProblem } from './cast'
 import { EngineError, jobError, reelEngine, type Job, type ReelEngine } from './client'
 import type { HonixDeps } from './deps'
 
-const MAX_WORDS = 130
-const MAX_LINES = 14
 /** Reel Engine's DIRECTION_MAX (storyboard.py); it cuts off anything longer. */
 const MAX_DIRECTION = 2000
 
@@ -68,13 +67,7 @@ export interface Frame {
 
 /** Plain-words problems with a script, or an empty string. */
 export function scriptProblem(script: string): string {
-  const lines = script.split('\n').filter((l) => l.trim())
-  const words = lines.join(' ').split(/\s+/).filter(Boolean)
-  if (!words.length) return 'The script is empty.'
-  if (lines.length > MAX_LINES) return `The script has ${lines.length} lines (most ${MAX_LINES}).`
-  if (words.length > MAX_WORDS) return `The script has ${words.length} words (most ${MAX_WORDS}).`
-  if (script.includes('\u2014')) return 'The script has an em dash.'
-  return ''
+  return honixScriptProblem(script)
 }
 
 async function exists(path: string): Promise<boolean> {

@@ -74,7 +74,7 @@ export interface AgentConfig {
 
 // ---------- human ----------
 export type HumanFieldType =
-  | 'text' | 'longtext' | 'url' | 'number' | 'choice' | 'multichoice' | 'file' | 'confirm' | 'review'
+  'text' | 'longtext' | 'url' | 'number' | 'choice' | 'multichoice' | 'file' | 'confirm' | 'review'
 
 /** A script shown in a review field. Kept structured so edits are not lost in display labels. */
 export interface ReviewOption {
@@ -83,6 +83,8 @@ export interface ReviewOption {
   premise: string
   script: string
   judge?: string
+  maxWords?: number
+  maxLines?: number
   [key: string]: unknown
 }
 
@@ -102,6 +104,9 @@ export interface HumanField {
   optionsFrom?: string
   /** Structured options for a review field, normally filled from optionsFrom at run time. */
   reviewOptions?: ReviewOption[]
+  /** Limits for edited scripts in a review field. */
+  maxWords?: number
+  maxLines?: number
   defaultValue?: unknown
 }
 

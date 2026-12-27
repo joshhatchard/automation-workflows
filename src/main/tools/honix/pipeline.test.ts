@@ -35,6 +35,11 @@ describe('Honix workflows', () => {
     const story = workflow.nodes.find((node) => node.key === 'check_the_stories')
     const facts = workflow.nodes.find((node) => node.key === 'check_the_facts')
     expect(reader?.kind === 'tool' && reader.config.toolId).toBe('honix_reader_scripts')
+    expect(
+      workflow.nodes.filter(
+        (node) => node.kind === 'tool' && node.config.toolId === 'honix_check_scripts'
+      )
+    ).toHaveLength(3)
     if (story?.kind === 'agent')
       expect(JSON.stringify(story.config.jsonSchema)).toContain('notFollowed')
     if (facts?.kind === 'agent') expect(JSON.stringify(facts.config.jsonSchema)).toContain('claims')

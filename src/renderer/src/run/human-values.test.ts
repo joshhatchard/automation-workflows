@@ -65,4 +65,24 @@ describe('human values', () => {
     expect(toggleOption(['c'], 'a', ['a', 'b', 'c'])).toEqual(['a', 'c'])
     expect(toggleOption(['a', 'c'], 'a', ['a', 'b', 'c'])).toEqual(['c'])
   })
+
+  it('reports invalid edited review scripts before continuing', () => {
+    const review: HumanField[] = [
+      {
+        key: 'scripts',
+        label: 'Scripts',
+        type: 'review',
+        required: true,
+        maxLines: 1,
+        reviewOptions: [{ id: 'a', title: 'Late launch', premise: 'p', script: 'Good.' }]
+      }
+    ]
+    expect(
+      validateValues(review, {
+        scripts: [{ id: 'a', status: 'approved', script: 'one\ntwo', note: '' }]
+      })
+    ).toEqual({
+      scripts: 'Late launch: The script has 2 lines (most 1).'
+    })
+  })
 })

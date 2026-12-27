@@ -262,17 +262,35 @@ export function buildHonixScripts() {
     jsonSchema: list('scripts', scriptItem),
     maxTurns: 30
   })
+  const checkWrite = step('tool', 'Check written scripts', 2.5, 1, {
+    toolId: 'honix_check_scripts',
+    params: {
+      scripts: ref(write, 'json.scripts'),
+      previous: ref(topics, 'json.scripts'),
+      cast: ref(cast, 'json'),
+      address: '{{trigger.address}}'
+    }
+  })
   const punch = step('agent', 'Punch them up', 3, 1, {
     instructions: `${PUNCH_RULES}\n\n${WRITING_CONTEXT}\n\nWork by id. Return the same JSON list.`,
-    inputTemplate: ref(write, 'json.scripts'),
+    inputTemplate: ref(checkWrite, 'json.scripts'),
     model: model('sonnet'),
     outputFormat: 'json',
     jsonSchema: list('scripts', scriptItem),
     maxTurns: 30
   })
+  const checkPunch = step('tool', 'Check punched-up scripts', 3.5, 1, {
+    toolId: 'honix_check_scripts',
+    params: {
+      scripts: ref(punch, 'json.scripts'),
+      previous: ref(checkWrite, 'json.scripts'),
+      cast: ref(cast, 'json'),
+      address: '{{trigger.address}}'
+    }
+  })
   const readerInput = step('tool', 'Reader scripts', 0, 2, {
     toolId: 'honix_reader_scripts',
-    params: { scripts: ref(punch, 'json.scripts') }
+    params: { scripts: ref(checkPunch, 'json.scripts') }
   })
   const story = step('agent', 'Check the stories', 1, 2, {
     instructions:
@@ -296,7 +314,7 @@ export function buildHonixScripts() {
   const facts = step('agent', 'Check the facts', 2, 2, {
     instructions:
       'Return fact concerns by stable script id. A premise that is not about building the wrong thing is not a problem for leaving Honix out.',
-    inputTemplate: `${ref(punch, 'json.scripts')}\nFacts:\n{{trigger.facts}}`,
+    inputTemplate: `${ref(checkPunch, 'json.scripts')}\nFacts:\n{{trigger.facts}}`,
     model: model('haiku'),
     outputFormat: 'json',
     jsonSchema: list('checks', {
@@ -318,16 +336,25 @@ export function buildHonixScripts() {
   })
   const fix = step('agent', 'Fix the scripts', 3, 2, {
     instructions: `${WRITING_CONTEXT}\n\nUse each premise next to the blind retelling to repair gaps. The reader is a signal, not pass or fail. Return exactly the same ids. Keep twistLine as a line copied exactly from script.`,
-    inputTemplate: `Scripts:\n${ref(punch, 'json.scripts')}\nReader:\n${ref(story, 'json.checks')}\nFacts:\n${ref(facts, 'json.checks')}`,
+    inputTemplate: `Scripts:\n${ref(checkPunch, 'json.scripts')}\nReader:\n${ref(story, 'json.checks')}\nFacts:\n${ref(facts, 'json.checks')}`,
     model: model('sonnet'),
     outputFormat: 'json',
     jsonSchema: list('scripts', scriptItem),
     maxTurns: 30
   })
+  const checkFix = step('tool', 'Check fixed scripts', 3.5, 2, {
+    toolId: 'honix_check_scripts',
+    params: {
+      scripts: ref(fix, 'json.scripts'),
+      previous: ref(checkPunch, 'json.scripts'),
+      cast: ref(cast, 'json'),
+      address: '{{trigger.address}}'
+    }
+  })
   const best = step('agent', 'Pick the best', 0, 3, {
     instructions:
       'You are a harsh judge. Rank scripts by how funny and relatable they are on first hearing. A script a stranger would not follow goes below every script they would, however funny it is. Return exactly the number asked for. Do not retype scripts: return their ids and one plain sentence on why each could work.',
-    inputTemplate: `Asked for: {{trigger.count}}\nScripts:\n${ref(fix, 'json.scripts')}`,
+    inputTemplate: `Asked for: {{trigger.count}}\nScripts:\n${ref(checkFix, 'json.scripts')}`,
     model: model('sonnet'),
     outputFormat: 'json',
     jsonSchema: list('scripts', {
@@ -341,7 +368,7 @@ export function buildHonixScripts() {
     toolId: 'honix_prepare_review',
     params: {
       picks: ref(best, 'json.scripts'),
-      scripts: ref(fix, 'json.scripts'),
+      scripts: ref(checkFix, 'json.scripts'),
       count: '{{trigger.count}}'
     }
   })
@@ -354,6 +381,8 @@ export function buildHonixScripts() {
         label: 'Scripts',
         type: 'review',
         required: true,
+        maxWords: 130,
+        maxLines: 14,
         optionsFrom: ref(review, 'json.scripts')
       }
     ]
@@ -370,11 +399,14 @@ export function buildHonixScripts() {
     bank,
     topics,
     write,
+    checkWrite,
     punch,
+    checkPunch,
     readerInput,
     story,
     facts,
     fix,
+    checkFix,
     best,
     review,
     approve,
@@ -382,7 +414,9 @@ export function buildHonixScripts() {
   ]
   for (let i = 1; i < chain.length; i++) link(chain[i - 1]!, chain[i]!)
   // Keep the edit-to-check dependency explicit as well as the reader projection.
+  link(write, punch)
   link(punch, story)
+  link(checkPunch, story)
   return wf
 }
 export const honixScriptsTemplate: WorkflowTemplate = {
