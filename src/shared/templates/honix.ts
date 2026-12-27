@@ -20,62 +20,98 @@ const FACTS =
 
 /** A guide to the kind of story, never to be copied. */
 const GRIPES = [
-  'The group project where one person has "an idea for an app" and nobody has talked to a user.',
+  'You are sure your group loves your app idea because nobody argued.',
   'Six months of building, launch day, and the only sign-up is your mum.',
-  'The friend who needs a technical co-founder and offers 5 percent.',
-  'Asking your friends if they would use it, and they all say yes.',
-  'The hackathon team rebuilding a to-do list.',
-  'The founder adding dark mode while there are zero users.',
-  'The client meeting where a feature is promised that does not exist.',
-  'The pitch deck with a market size slide and no customer.',
-  'The dissertation survey that only your flatmates answered.',
-  'Changing the logo for the fourth time instead of emailing anyone.',
-  'The waitlist that is three people, two of them you.',
-  'The mentor who asks who it is for and you say everyone.'
+  'You offer a developer 5 percent of your idea and think you are being generous.',
+  'You ask your friends if they would use it and believe every yes.',
+  'You add dark mode for zero users and call it listening to feedback.',
+  'You promise a client a feature that does not exist because they smiled.',
+  'You spend a week on the market size slide and have not met a customer.',
+  'Your survey was answered by your flatmates and you made a graph of it.',
+  'You change the logo a fourth time instead of emailing one person.',
+  'You celebrate a waitlist of three people, two of them you.'
 ]
   .map((g) => `- ${g}`)
   .join('\n')
 
-const TOPIC_RULES = `You pick the story for a short comedy reel about university, startup and SaaS life. Start from a real gripe: something a student or founder would say out loud. The fault is in the situation or in a founder habit. Never mock a real company or person. Never invent a silly app.
+/** The script the owner approved. The writer learns its voice from it, never its content. */
+export const APPROVED_EXAMPLE = `You did your first user interview, and you talked for 38 of the 40 minutes.
+You think it went really well. He nodded so much.
+Your co-founder Priya asks what he said about your deadline app.
+Your notes just say sick.
+Priya: "Okay, but does he miss deadlines?"
+Fuck. You never asked.
+Priya: "Just check Honix. People whinge about this stuff online."
+No. You're a people person.
+At the cafe, you buy your mate Sam a $19 toastie. This time you'll listen.
+You last four seconds. Why are you still fucking talking?
+Sam: "Bro, I've never missed a deadline. I was just hungry."
+Six months of your life, and this prick is picking out the tomato.
+You paid extra for that fucking tomato.`
+
+const TOPIC_RULES = `You pick the story for a short comedy reel about university, startup and SaaS life. The joke is on "you", the narrator: you believe something wrong, the viewer hears you talk yourself into it and recognises themselves. A story where you only watch a friend be an idiot does not work. Never mock a real company or person. Never invent a silly app.
 
 The kind of thing. This is a guide only: do not copy any of these, find your own.
 ${GRIPES}
 
-Use the whole of uni, startup and SaaS life: coursework, hackathons, co-founders, clients, sales, launches, pitches, users. An app for a household chore is rarely the best story. The joke must be one a tired student or founder recognises from their own week. One problem runs all the way through: the last beat answers the first.
+Use the whole of uni, startup and SaaS life: coursework, hackathons, co-founders, clients, sales, launches, pitches, users. The joke must be one a tired student or founder recognises from their own week.
+
+One thread that only gets worse, with real numbers (minutes, dollars, weeks). Around the middle someone suggests Honix, which finds what people really say about a problem. You are too proud, brush it off with a bad reason, and that causes the disaster. One tiny concrete object enters before the end. The ending is petty frustration about that object, because the real loss is too big to look at.
 
 Fields:
 - topic: a short name.
 - gripe: one sentence a student or founder would say out loud.
-- story: 3 to 5 beats in order, each one caused by the one before. It must make sense to someone who knows nothing about it, and end on something that answers the first beat.
+- delusion: what you wrongly believe.
+- object: the tiny concrete thing the ending is about.
+- lastHit: what the ending is petty about.
+- story: 3 to 5 beats in order, each one caused by the one before. It must make sense to someone who knows nothing about it.
 - places: 2 or 3 specific places, each different.
 - people: 2 to 4 from the cast, by name, each with who they are to you (flatmate, co-founder, client) and their part in the story. The narrator is "you" and is one of them. At least two others speak.
-- honixMoment: why someone in this story would naturally bring up checking the idea first. Honix finds what people really say about a problem.
+- honixMoment: who suggests Honix, and your bad reason for brushing it off.
 - hook: the winning hook you are building on, copied from the list.
 
-Use a hook pattern that already worked for others. Do not repeat or closely resemble a topic already made. The video can only show people standing or sitting in rooms with phones, laptops and paper, so the story must work through what people say and do.`
+Use a hook pattern that already worked for others. Do not repeat or closely resemble a topic already made. Do not use a user interview, a toastie or a tomato: that story is taken. The video can only show people standing or sitting in rooms with phones, laptops and paper, so the story must work through what people say and do.`
 
-const SCRIPT_RULES = `You write narrated comedy reels about university, startup and SaaS life. Deadpan. Second person, present tense, dry, flat, tired. The story is a real gripe, told in order.
+const SCRIPT_RULES = `You write narrated comedy reels about university, startup and SaaS life. Second person, present tense. The voice is an Australian student's: the narrator says what "you" do and think, and you are the deluded one.
+
+What makes it funny:
+- The viewer hears you talk yourself into it, and recognises themselves. A friend being an idiot while you watch is not enough.
+- Inner thoughts in the moment, short and petty. They react, they never explain.
+- One thread that only gets worse, with real numbers.
+- Someone suggests Honix around the middle. You are too proud, brush it off in one short line with a bad reason, and that causes the disaster. Honix is part of the joke, not the moral.
+- One tiny concrete object pays off at the end. The ending is petty frustration about it, because the real loss is too big to look at. The last line is the hardest hit: no lesson, no summary, no polite closer.
 
 Rules:
-- 8 to 12 lines, at most 100 words, speaker names included. One line per beat.
-- A stranger with no context must know by line 2 who you are, where you are and what is going wrong.
-- Line 1 is the hook: one plain sentence that states the situation or the gripe. Borrow only the shape of the winning hook, never its subject or its words. No swearing in it.
+- 10 to 14 lines, at most 115 words, speaker names included. One line per beat. Count them: if you are over, cut.
+- A stranger with no context must know by line 2 who you are, what you are doing and what you believe.
+- Line 1 is the hook: one plain sentence that states the situation. Borrow only the shape of the winning hook, never its subject or its words. No swearing in it.
 - Every line follows from the one before. Nothing happens without a reason the viewer has heard.
 - Say plainly what any app in the story does, in everyday words, the first time it comes up.
 - Name each place when the story moves there, like "At the cafe" or "In the lecture". Stay in each place for at least two lines.
 - Before a person first speaks, a narrator line says who they are to you, like: Your flatmate Priya reads it.
 - At least two other people speak. Each thing said is its own line, written as Name: "words", using a name from the cast. Every other line is the narrator. Never put quotation marks in a narrator line, and use a colon only after a speaker's name.
-- Honix is mentioned once, in one short line, best said by one of the people or as a dry aside. It has to sound like talk between people, not a product description, and still make clear that Honix is where you check what people say about a problem, for example: Priya: "Did you ask Honix if anyone else hates this?" Do not copy that example word for word. Never say what a Honix check found. No feature list, no price, no website, no pitch.
-- The last line is short and pays off the first situation.
-- Light swearing from the narrator is fine after line 1.
+- Honix is named once, by one of the people, in one short line that sounds like talk and makes clear it is where you check what people say about a problem. Never say what a Honix check found. No feature list, no price, no website, no pitch.
+- Swear in your inner voice a few times, never in line 1.
+- The last line makes sense on first hearing: it is about something the viewer just saw happen to the object.
+- Borrow no sentence from the example. In particular, do not end on what you paid for, and find your own words for the Honix suggestion and for brushing it off.
 - No em dashes, no emoji, no lists of three things.
 
+One approved script follows. Copy its voice, shape and pacing. Never copy its subject, objects, jokes or lines. It runs a little over the word limit: yours must not.
+<example>
+${APPROVED_EXAMPLE}
+</example>
+
 Reply with the script and nothing else: no title, no stage directions.`
+
+const PUNCH_RULES = `You are the comedy editor for a narrated reel. You get a finished script and its story plan. Find the two flattest lines: the ones that only pass on information, explain a feeling, or that a viewer would scroll past. Rewrite them as something you would actually think or someone would actually say in that moment. Then rewrite the ending so the last line is the hardest hit: petty, about the tiny object, with no lesson. Leave every other line word for word, unless one copies a sentence from the example below: rewrite that too. Swap words rather than add them. The rewritten script must still follow every rule below.
+
+${SCRIPT_RULES}`
 
 const STORY_CHECK_RULES = `You are scrolling Instagram and know nothing about this reel. You get only its words. A line written as Name: "words" is that person speaking, every other line is the narrator. Read it once.
 
 whatHappens: retell the story in two sentences, in your own words.
-problems: everything that is confusing, illogical, not about university, startup or SaaS life, or that sounds like an ad. Quote the line and say what is wrong. It is a problem if you have to guess who someone is, where they are, what an app does or why one line follows another, or if the last line does not pay off the start. A product called Honix is meant to get one short mention: flag it only if it reads like a pitch, or you cannot tell what it does or why someone brings it up. Return an empty list when the story is clear. Do not invent problems.`
+funniest: the one line that got the biggest laugh, copied exactly.
+problems: everything that is confusing, illogical, not about university, startup or SaaS life, or that sounds like an ad. Quote the line and say what is wrong. It is a problem if you have to guess who someone is, where they are, what an app does or why one line follows another. It is a problem if the ending explains, moralises or fades out. Swearing, petty thoughts and a narrator who is wrong are the style, not problems. A product called Honix is meant to get one short mention and be brushed off: flag it only if it reads like a pitch, or you cannot tell what it does or why someone brings it up. Return an empty list when the story is clear. Do not invent problems.`
 
 /** What Reel Engine can draw: rig.json and places.py in the reel-studio repo. */
 const ENGINE_CAN_SHOW = `- People: only the narrator and the people who speak or are named in the script, by their cast names. One person is the subject of each shot.
@@ -208,6 +244,9 @@ export function buildHonixReels() {
       properties: {
         topic: { type: 'string' },
         gripe: { type: 'string' },
+        delusion: { type: 'string' },
+        object: { type: 'string' },
+        lastHit: { type: 'string' },
         story: textList,
         places: textList,
         people: {
@@ -217,7 +256,18 @@ export function buildHonixReels() {
         honixMoment: { type: 'string' },
         hook: { type: 'string' }
       },
-      required: ['topic', 'gripe', 'story', 'places', 'people', 'honixMoment', 'hook']
+      required: [
+        'topic',
+        'gripe',
+        'delusion',
+        'object',
+        'lastHit',
+        'story',
+        'places',
+        'people',
+        'honixMoment',
+        'hook'
+      ]
     },
     maxTurns: 3
   })
@@ -230,38 +280,50 @@ export function buildHonixReels() {
     maxTurns: 2
   })
 
-  const story = step('agent', 'Check the story', 3, 1, {
+  const punch = step('agent', 'Punch it up', 3, 1, {
+    instructions: PUNCH_RULES,
+    inputTemplate: `Cast:\n${ref(cast)}\n\nStory plan:\n${ref(topic)}\n\nScript:\n${ref(write)}`,
+    model: model('sonnet'),
+    outputFormat: 'text',
+    maxTurns: 2
+  })
+
+  const story = step('agent', 'Check the story', 0, 2, {
     instructions: STORY_CHECK_RULES,
-    inputTemplate: ref(write),
+    inputTemplate: ref(punch),
     model: model('sonnet'),
     outputFormat: 'json',
     jsonSchema: {
       type: 'object',
-      properties: { whatHappens: { type: 'string' }, problems: textList },
-      required: ['whatHappens', 'problems']
+      properties: {
+        whatHappens: { type: 'string' },
+        funniest: { type: 'string' },
+        problems: textList
+      },
+      required: ['whatHappens', 'funniest', 'problems']
     },
     maxTurns: 3
   })
 
-  const check = step('agent', 'Check the facts', 0, 2, {
+  const check = step('agent', 'Check the facts', 1, 2, {
     instructions:
       'List every claim in the script about Honix or about the real world that the Honix facts do not back up, or that the facts forbid. The made-up story and what its people say about themselves is fiction and is not a claim. Return an empty list when there is nothing to flag.',
-    inputTemplate: `Script:\n${ref(write)}\n\nHonix facts:\n{{trigger.facts}}`,
+    inputTemplate: `Script:\n${ref(punch)}\n\nHonix facts:\n{{trigger.facts}}`,
     model: model('haiku'),
     outputFormat: 'json',
     jsonSchema: list('claims', strings('claim', 'why')),
     maxTurns: 3
   })
 
-  const fix = step('agent', 'Fix the script', 1, 2, {
-    instructions: `${SCRIPT_RULES}\n\nYou are given a finished script, the problems a first time reader had, and the claims a fact checker flagged. If both lists are empty, reply with the script exactly as it is. Otherwise change as little as needed to solve the problems and remove the flagged claims. The result must still follow every rule above.`,
-    inputTemplate: `Reader's problems:\n${ref(story, 'json.problems')}\n\nFlagged claims:\n${ref(check, 'json.claims')}\n\nCast:\n${ref(cast)}\n\nScript:\n${ref(write)}\n\nHonix facts:\n{{trigger.facts}}`,
+  const fix = step('agent', 'Fix the script', 2, 2, {
+    instructions: `${SCRIPT_RULES}\n\nYou are given a finished script, the problems a first time reader had, and the claims a fact checker flagged. If both lists are empty, reply with the script exactly as it is. Otherwise change only the lines that were flagged, as little as needed to solve the problems and remove the flagged claims. Every other line stays word for word. Do not soften or remove a joke or a swear word that was not flagged. The result must still follow every rule above.`,
+    inputTemplate: `Reader's problems:\n${ref(story, 'json.problems')}\n\nFlagged claims:\n${ref(check, 'json.claims')}\n\nCast:\n${ref(cast)}\n\nScript:\n${ref(punch)}\n\nHonix facts:\n{{trigger.facts}}`,
     model: model('sonnet'),
     outputFormat: 'text',
     maxTurns: 2
   })
 
-  const plan = step('agent', 'Plan the scenes', 2, 2, {
+  const plan = step('agent', 'Plan the scenes', 3, 2, {
     instructions: PLAN_RULES,
     inputTemplate: `Cast:\n${ref(cast)}\n\nScript:\n${ref(fix)}`,
     model: model('sonnet'),
@@ -269,7 +331,7 @@ export function buildHonixReels() {
     maxTurns: 2
   })
 
-  const make = step('tool', 'Make the video', 3, 2, {
+  const make = step('tool', 'Make the video', 0, 3, {
     toolId: 'reel_engine_make',
     params: {
       address: '{{trigger.address}}',
@@ -280,9 +342,9 @@ export function buildHonixReels() {
     }
   })
 
-  const frames = step('agent', 'Check the frames', 0, 3, {
+  const frames = step('agent', 'Check the frames', 1, 3, {
     instructions:
-      'Open every frame file listed with the Read tool and look at it. Flag a shot when the picture is broken (a character cut off or inside an object, a face or body badly deformed, the camera inside a wall, nothing visible, text that cannot be read), or when it does not match its words and the scene plan: the wrong person, the wrong place, or the object the line is about is missing. Each frame says who and where was drawn. Ignore small differences such as another gesture or face. For a mismatch, give in "show" only what has to change so the picture is right, using the values listed for character, set, props and expression, a few words for pose, the words on the screen for screen_text, and what the shot is about for subject. Leave "show" out when the picture is only broken. Then pick the best cover among the frames marked as a cover choice: a clear face, readable, not flagged. Report how many frames you actually opened.',
+      'Open every frame file listed with the Read tool and look at it. Flag a shot when the picture is broken (a character cut off or inside an object, a face or body badly deformed, the camera inside a wall, nothing visible, text that cannot be read), or when it does not match its words and the scene plan: the wrong person, the wrong place, or the object the line is about is missing. Each frame says who and where was drawn. Ignore small differences such as another gesture or face, and a tiny thing that is not in the props list, which cannot be drawn. For a mismatch, give in "show" only what has to change so the picture is right, using the values listed for character, set, props and expression, a few words for pose, the words on the screen for screen_text, and what the shot is about for subject. Leave "show" out when the picture is only broken. Then pick the best cover among the frames marked as a cover choice: a clear face, readable, not flagged. Report how many frames you actually opened.',
     inputTemplate: `Cast:\n${ref(cast)}\n\nScript:\n${ref(fix)}\n\nScene plan:\n${ref(plan)}\n\n${ref(make)}`,
     model: model('sonnet'),
     tools: ['file_read'],
@@ -322,7 +384,7 @@ export function buildHonixReels() {
     maxTurns: 40
   })
 
-  const redo = step('tool', 'Redo bad shots', 1, 3, {
+  const redo = step('tool', 'Redo bad shots', 2, 3, {
     toolId: 'reel_engine_fix',
     params: {
       address: '{{trigger.address}}',
@@ -331,7 +393,7 @@ export function buildHonixReels() {
     }
   })
 
-  const caption = step('agent', 'Write the caption', 2, 3, {
+  const caption = step('agent', 'Write the caption', 3, 3, {
     instructions:
       'Write the post caption for this reel: one hook line, one or two short lines, then 4 to 6 hashtags. Mention honix.app once. Claim nothing about Honix beyond the facts. No em dashes and no emoji. Reply with the caption and nothing else.',
     inputTemplate: `Script:\n${ref(fix)}\n\nHonix facts:\n{{trigger.facts}}`,
@@ -340,7 +402,7 @@ export function buildHonixReels() {
     maxTurns: 2
   })
 
-  const save = step('tool', 'Save the reel', 3, 3, {
+  const save = step('tool', 'Save the reel', 0, 4, {
     toolId: 'save_reel',
     params: {
       video: ref(redo, 'json.video'),
@@ -360,6 +422,7 @@ export function buildHonixReels() {
     bank,
     topic,
     write,
+    punch,
     story,
     check,
     fix,

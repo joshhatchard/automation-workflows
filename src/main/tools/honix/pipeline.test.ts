@@ -26,13 +26,21 @@ const answers: Record<string, (req: AiRequest) => unknown> = {
   'You pick the story': () => ({
     topic: 'Sock tracker',
     gripe: 'Nobody wants it.',
+    delusion: 'Everyone wants it.',
+    object: 'sock',
+    lastHit: 'the sock',
     story: ['a', 'b', 'c'],
     places: ['library', 'dorm room'],
     people: [{ name: 'Maya', role: 'friend' }],
     honixMoment: 'Maya asks.',
     hook: 'Words.'
   }),
-  'You are scrolling': () => ({ whatHappens: 'A tracker.', problems: ['Who is Maya?'] }),
+  'You are the comedy editor': () => 'You build a sock tracker.\nMaya: "Who the hell asked?"',
+  'You are scrolling': () => ({
+    whatHappens: 'A tracker.',
+    funniest: 'Who asked?',
+    problems: ['Who is Maya?']
+  }),
   'You plan the pictures': () => '1. Library. Maya points.',
   'List every claim': () => ({ claims: [] }),
   'Open every frame': () => ({ framesSeen: 4, bad: [], cover: 'f1' }),
@@ -108,8 +116,12 @@ describe('Honix reels template', () => {
     const { run: done, dataDir, folder, engine } = await run(honixReelsTemplate.build(), false)
     expect(failures(done)).toEqual([])
     const asked = (start: string) => requests.find((r) => r.system?.startsWith(start))!.prompt
-    // The reader sees only the script; the fixer gets its problems; names come from the engine.
-    expect(asked('You are scrolling')).toBe('You build a sock tracker.\nMaya: "Who asked?"')
+    // The editor gets the draft; every check reads the edited script; names come from the engine.
+    expect(asked('You are the comedy editor')).toContain('Maya: "Who asked?"')
+    const edited = 'You build a sock tracker.\nMaya: "Who the hell asked?"'
+    expect(asked('You are scrolling')).toBe(edited)
+    expect(asked('List every claim')).toContain(edited)
+    expect(requests.find((r) => r.prompt.startsWith("Reader's problems"))!.prompt).toContain(edited)
     expect(asked('You pick the story')).toContain('- Maya: glasses')
     expect(asked('You write narrated comedy reels about university')).toContain('- Maya: glasses')
     expect(requests.find((r) => r.prompt.startsWith("Reader's problems"))!.prompt).toContain(

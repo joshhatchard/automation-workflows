@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { validateWorkflow } from '../graph'
 import { parseWorkflow } from '../schema'
 import { listRefs } from '../template'
+import { APPROVED_EXAMPLE } from './honix'
 import { TEMPLATES } from './index'
 
 describe('templates', () => {
@@ -32,5 +33,37 @@ describe('reels template', () => {
     const wf = TEMPLATES.find((t) => t.id === 'reels-pipeline')!.build()
     for (const n of wf.nodes.filter((x) => x.kind === 'tool'))
       expect(n.continueOnError, n.label).toBe(true)
+  })
+})
+
+describe('Honix reels writing rules', () => {
+  const wf = TEMPLATES.find((t) => t.id === 'honix-reels')!.build()
+  const agent = (key: string) => {
+    const n = wf.nodes.find((x) => x.key === key)
+    if (n?.kind !== 'agent') throw new Error(`no agent step ${key}`)
+    return n.config
+  }
+
+  it('shows the writer the approved example, short enough to be made', () => {
+    const lines = APPROVED_EXAMPLE.split('\n')
+    expect(lines.length).toBeGreaterThanOrEqual(10)
+    expect(lines.length).toBeLessThanOrEqual(14)
+    expect(APPROVED_EXAMPLE.split(/\s+/).length).toBeLessThanOrEqual(130) // Reel Engine's word cap
+    for (const key of ['write_the_script', 'punch_it_up', 'fix_the_script'])
+      expect(agent(key).instructions, key).toContain(APPROVED_EXAMPLE)
+  })
+
+  it('asks for the delusion, the object and the last hit', () => {
+    const schema = agent('pick_a_topic').jsonSchema as { required: string[] }
+    expect(schema.required).toEqual(expect.arrayContaining(['delusion', 'object', 'lastHit']))
+  })
+
+  it('edits for comedy between writing and checking', () => {
+    const id = (key: string) => wf.nodes.find((n) => n.key === key)!.id
+    const linked = (a: string, b: string) =>
+      wf.edges.some((e) => e.source === id(a) && e.target === id(b))
+    expect(linked('write_the_script', 'punch_it_up')).toBe(true)
+    expect(linked('punch_it_up', 'check_the_story')).toBe(true)
+    expect(agent('punch_it_up').model.model).toBe('sonnet')
   })
 })
