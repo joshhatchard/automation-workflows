@@ -557,7 +557,15 @@ export function buildHonixBuild() {
     params: { id: ref(next, 'json.id'), folder: ref(save, 'json.folder') }
   })
   const chain = [start, next, cast, plan, make, frames, redo, caption, save, finish]
-  for (let i = 1; i < chain.length; i++) link(chain[i - 1]!, chain[i]!)
+  for (let i = 1; i < chain.length; i++) {
+    link(chain[i - 1]!, chain[i]!)
+    // An empty build list is a successful, informative no-op.  Leave the
+    // remaining nodes off-branch instead of asking Reel Engine for a cast.
+    if (chain[i - 1] === next) {
+      const edge = wf.edges.at(-1)!
+      edge.condition = 'not {{output.json.empty}}'
+    }
+  }
   return wf
 }
 export const honixBuildTemplate: WorkflowTemplate = {

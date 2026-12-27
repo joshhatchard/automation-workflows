@@ -56,4 +56,15 @@ describe('Honix workflows', () => {
       expect(JSON.stringify(frames.config.jsonSchema)).toContain('screen_text')
     }
   })
+
+  it('stops successfully after the queue reports no approved scripts', () => {
+    const workflow = buildHonixBuild()
+    const next = workflow.nodes.find((node) => node.key === 'next_approved_script')!
+    const cast = workflow.nodes.find((node) => node.key === 'get_the_cast')!
+    expect(
+      workflow.edges.find((edge) => edge.source === next.id && edge.target === cast.id)
+    ).toMatchObject({
+      condition: 'not {{output.json.empty}}'
+    })
+  })
 })

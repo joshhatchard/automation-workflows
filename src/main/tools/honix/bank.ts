@@ -23,6 +23,8 @@ export interface HonixScript {
   updatedAt: string
   folder?: string
   reason?: string
+  /** The build run that owns this script while it is being made. */
+  runId?: string
 }
 
 export interface Hook {
@@ -87,10 +89,18 @@ export async function saveHonixChoices(
       // A retry of the approval step must not turn a claimed or completed reel
       // back into an approved one.
       if (prior && ['building', 'built', 'failed'].includes(prior.status)) continue
-      const topic = str(choice, 'topic') ?? prior?.topic ?? ''
+      const requestedTopic = str(choice, 'topic') ?? prior?.topic ?? ''
       const script = str(choice, 'script') ?? prior?.script ?? ''
       const hook = str(choice, 'hook') ?? prior?.hook ?? ''
-      if (!topic || !script) continue
+      if (!requestedTopic || !script) continue
+      // Reel Engine keys reels by topic.  Reviews can legitimately approve two
+      // otherwise identical topics, so make the saved build names distinct.
+      const taken = new Set(
+        [...byId.values()].filter((entry) => entry.id !== id).map((entry) => slug(entry.topic, 200))
+      )
+      let topic = requestedTopic
+      let suffix = 2
+      while (taken.has(slug(topic, 200))) topic = `${requestedTopic} (${suffix++})`
       byId.set(id, {
         id,
         topic,
@@ -121,7 +131,8 @@ export async function markHonixScript(
     entry.status = status
     entry.updatedAt = new Date().toISOString()
     if (detail.folder) entry.folder = detail.folder
-    if (detail.reason) entry.reason = detail.reason
+    if (status === 'built') delete entry.reason
+    else if (detail.reason) entry.reason = detail.reason
     await writeJsonFile(choicesFile(dataDir), { items: scripts })
     return entry
   })
@@ -133,9 +144,82 @@ export async function isTopicUsed(dataDir: string, topic: string): Promise<boole
 }
 
 export async function markTopicUsed(dataDir: string, entry: UsedTopic): Promise<void> {
-  const used = await load<UsedTopic>(mapFile(dataDir))
-  const others = used.filter((u) => slug(u.topic, 200) !== slug(entry.topic, 200))
-  await writeJsonFile(mapFile(dataDir), { items: [...others, entry] })
+  await locked(async () => {
+    const used = await load<UsedTopic>(mapFile(dataDir))
+    const others = used.filter((u) => slug(u.topic, 200) !== slug(entry.topic, 200))
+    await writeJsonFile(mapFile(dataDir), { items: [...others, entry] })
+  })
+}
+
+/** Mark the script owned by a failed run, without disturbing another run's claim. */
+export async function failHonixScript(
+  dataDir: string,
+  runId: string,
+  reason: string
+): Promise<HonixScript | undefined> {
+  return updateOwnedHonixScript(dataDir, runId, (entry) => {
+    if (entry.status !== 'building') return false
+    entry.status = 'failed'
+    entry.reason = reason
+    return true
+  })
+}
+
+/** Return a failed/cancelled build to the approval queue. */
+export async function releaseHonixScript(
+  dataDir: string,
+  runId: string
+): Promise<HonixScript | undefined> {
+  return updateOwnedHonixScript(dataDir, runId, (entry) => {
+    if (entry.status !== 'building') return false
+    entry.status = 'approved'
+    delete entry.runId
+    delete entry.reason
+    return true
+  })
+}
+
+/** Continue a failed build when the same run is run from its failed step. */
+export async function resumeHonixScript(
+  dataDir: string,
+  runId: string
+): Promise<HonixScript | undefined> {
+  return updateOwnedHonixScript(dataDir, runId, (entry) => {
+    if (entry.status !== 'failed') return false
+    entry.status = 'building'
+    return true
+  })
+}
+
+export async function recoverHonixScripts(dataDir: string): Promise<HonixScript[]> {
+  return locked(async () => {
+    const scripts = await loadHonixScripts(dataDir)
+    const now = new Date().toISOString()
+    for (const entry of scripts) {
+      if (entry.status !== 'building') continue
+      entry.status = 'failed'
+      entry.reason =
+        'Flowboard closed while this was being built. Open that run and press Run again from here.'
+      entry.updatedAt = now
+    }
+    await writeJsonFile(choicesFile(dataDir), { items: scripts })
+    return scripts
+  })
+}
+
+async function updateOwnedHonixScript(
+  dataDir: string,
+  runId: string,
+  update: (entry: HonixScript) => boolean
+): Promise<HonixScript | undefined> {
+  return locked(async () => {
+    const scripts = await loadHonixScripts(dataDir)
+    const entry = scripts.find((script) => script.runId === runId)
+    if (!entry || !update(entry)) return undefined
+    entry.updatedAt = new Date().toISOString()
+    await writeJsonFile(choicesFile(dataDir), { items: scripts })
+    return entry
+  })
 }
 
 export function hookBankTool(deps: HonixDeps): ToolHandler {
@@ -167,7 +251,8 @@ export function hookBankTool(deps: HonixDeps): ToolHandler {
         })
         added++
       }
-      if (added && !ctx.dryRun) await writeJsonFile(hookFile(deps.dataDir), { items: bank })
+      if (added && !ctx.dryRun)
+        await locked(async () => writeJsonFile(hookFile(deps.dataDir), { items: bank }))
       const hooks = bank.slice(-HOOKS_SHOWN)
       const usedTopics = (await load<UsedTopic>(mapFile(deps.dataDir))).map((u) => u.topic)
       const scripts = await loadHonixScripts(deps.dataDir)
@@ -325,20 +410,49 @@ export function nextHonixScriptTool(deps: HonixDeps): ToolHandler {
       available: true,
       outputDescription: 'The oldest approved script, claimed for building.'
     },
-    async execute(): Promise<ToolResult> {
+    async execute(_input, ctx): Promise<ToolResult> {
+      const scripts = await loadHonixScripts(deps.dataDir)
+      if (ctx.dryRun) {
+        const sample = scripts
+          .filter((entry) => entry.status === 'approved')
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0] ??
+          scripts[0] ?? {
+            id: 'sample',
+            topic: 'Sample topic',
+            hook: '',
+            script: 'Sample script',
+            status: 'approved' as const,
+            createdAt: '',
+            updatedAt: ''
+          }
+        return { ok: true, text: sample.script, json: { ...sample, dryRun: true } }
+      }
       const found = await locked(async () => {
         const scripts = await loadHonixScripts(deps.dataDir)
+        const mine = scripts.find((entry) => entry.runId === ctx.runId && entry.status !== 'built')
+        if (mine) {
+          mine.status = 'building'
+          mine.updatedAt = new Date().toISOString()
+          await writeJsonFile(choicesFile(deps.dataDir), { items: scripts })
+          return mine
+        }
+        if (scripts.some((entry) => entry.status === 'building')) return undefined
         const next = scripts
           .filter((entry) => entry.status === 'approved')
           .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]
         if (!next) return undefined
         next.status = 'building'
+        next.runId = ctx.runId
         next.updatedAt = new Date().toISOString()
         await writeJsonFile(choicesFile(deps.dataDir), { items: scripts })
         return next
       })
-      return found
-        ? { ok: true, text: found.script, json: found }
+      if (found) return { ok: true, text: found.script, json: found }
+      const building = (await loadHonixScripts(deps.dataDir)).some(
+        (entry) => entry.status === 'building'
+      )
+      return building
+        ? { ok: false, text: '', error: 'Another reel is being built. Wait for it to finish.' }
         : { ok: true, text: 'No approved scripts. Run Honix scripts first.', json: { empty: true } }
     }
   }

@@ -4,10 +4,18 @@ import { describe, expect, it } from 'vitest'
 import { makeCtx } from '../test-utils'
 import {
   checkHonixScriptsTool,
+  failHonixScript,
+  finishHonixBuildTool,
   hookBankTool,
   isTopicUsed,
+  loadHonixScripts,
   markTopicUsed,
+  nextHonixScriptTool,
   prepareHonixReviewTool,
+  recoverHonixScripts,
+  releaseHonixScript,
+  resumeHonixScript,
+  saveHonixChoices,
   saveHonixChoicesTool
 } from './bank'
 import { fakeDeps } from './test-fakes'
@@ -116,5 +124,100 @@ describe('script checkpoints', () => {
       ctx
     )
     expect(rejected.text).toBe('Nothing was added. You rejected all 1.')
+  })
+})
+
+describe('build claims', () => {
+  const choices = [
+    { id: 'old', status: 'approved', topic: 'Same topic', hook: 'h', script: 'old', note: '' },
+    { id: 'new', status: 'approved', topic: 'Same topic', hook: 'h', script: 'new', note: '' }
+  ]
+
+  it('makes approved duplicate topics unique before Reel Engine sees them', async () => {
+    const deps = await fakeDeps()
+    const saved = await saveHonixChoices(deps.dataDir, choices)
+    expect(saved.map((entry) => entry.topic)).toEqual(['Same topic', 'Same topic (2)'])
+  })
+
+  it('claims the oldest once, returns it to its run, and blocks other runs', async () => {
+    const deps = await fakeDeps()
+    await saveHonixChoices(deps.dataDir, choices)
+    const first = await nextHonixScriptTool(deps).execute(
+      {},
+      (await makeCtx({ runId: 'run-a' })).ctx
+    )
+    expect(first).toMatchObject({
+      ok: true,
+      json: { id: 'old', status: 'building', runId: 'run-a' }
+    })
+    const retry = await nextHonixScriptTool(deps).execute(
+      {},
+      (await makeCtx({ runId: 'run-a' })).ctx
+    )
+    expect(retry).toMatchObject({ ok: true, json: { id: 'old', status: 'building' } })
+    const other = await nextHonixScriptTool(deps).execute(
+      {},
+      (await makeCtx({ runId: 'run-b' })).ctx
+    )
+    expect(other).toMatchObject({
+      ok: false,
+      error: 'Another reel is being built. Wait for it to finish.'
+    })
+  })
+
+  it('does not claim in a dry run and says when the list is empty', async () => {
+    const deps = await fakeDeps()
+    await saveHonixChoices(deps.dataDir, choices)
+    const dry = await nextHonixScriptTool(deps).execute({}, (await makeCtx({ dryRun: true })).ctx)
+    expect(dry).toMatchObject({ ok: true, json: { id: 'old', dryRun: true } })
+    expect((await loadHonixScripts(deps.dataDir))[0]).toMatchObject({ status: 'approved' })
+    const emptyDeps = await fakeDeps()
+    await expect(
+      nextHonixScriptTool(emptyDeps).execute({}, (await makeCtx()).ctx)
+    ).resolves.toMatchObject({
+      ok: true,
+      text: 'No approved scripts. Run Honix scripts first.',
+      json: { empty: true }
+    })
+  })
+
+  it('only changes the owning build across fail, release, resume, and recovery', async () => {
+    const deps = await fakeDeps()
+    await saveHonixChoices(deps.dataDir, choices)
+    await nextHonixScriptTool(deps).execute({}, (await makeCtx({ runId: 'run-a' })).ctx)
+    expect(await failHonixScript(deps.dataDir, 'run-b', 'no')).toBeUndefined()
+    expect(await failHonixScript(deps.dataDir, 'run-a', 'render failed')).toMatchObject({
+      status: 'failed',
+      reason: 'render failed'
+    })
+    expect(await resumeHonixScript(deps.dataDir, 'run-a')).toMatchObject({ status: 'building' })
+    const released = await releaseHonixScript(deps.dataDir, 'run-a')
+    expect(released).toMatchObject({ status: 'approved' })
+    expect(released?.runId).toBeUndefined()
+    await nextHonixScriptTool(deps).execute({}, (await makeCtx({ runId: 'run-a' })).ctx)
+    await recoverHonixScripts(deps.dataDir)
+    expect((await loadHonixScripts(deps.dataDir))[0]).toMatchObject({
+      status: 'failed',
+      reason:
+        'Flowboard closed while this was being built. Open that run and press Run again from here.'
+    })
+  })
+
+  it('finishes idempotently, preserving a reel saved before a retry', async () => {
+    const deps = await fakeDeps()
+    await saveHonixChoices(deps.dataDir, choices)
+    await nextHonixScriptTool(deps).execute({}, (await makeCtx({ runId: 'run-a' })).ctx)
+    await failHonixScript(deps.dataDir, 'run-a', 'interrupted')
+    const finish = finishHonixBuildTool(deps)
+    const ctx = (await makeCtx()).ctx
+    await finish.execute({ id: 'old', folder: '/reels/old' }, ctx)
+    await saveHonixChoices(deps.dataDir, choices)
+    await finish.execute({ id: 'old', folder: '/reels/old' }, ctx)
+    const built = (await loadHonixScripts(deps.dataDir))[0]!
+    expect(built).toMatchObject({
+      status: 'built',
+      folder: '/reels/old'
+    })
+    expect(built.reason).toBeUndefined()
   })
 })

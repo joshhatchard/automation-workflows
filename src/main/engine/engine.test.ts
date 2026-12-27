@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createEdge, createNode, createWorkflow } from '@shared/factory'
 import { buildReelsWorkflow } from '@shared/templates/reels'
+import { buildHonixBuild } from '@shared/templates/honix'
 import type { AgentConfig, Run, RunEvent, Workflow, WorkflowNode } from '@shared/types'
 import { DagRunEngine } from './engine'
 import { answer, fakeTool, makeHarness, sleep, type Harness, type ScriptFn } from './testing'
@@ -58,6 +59,29 @@ function record(): RunEvent[] {
 }
 
 describe('DagRunEngine', () => {
+  it('succeeds when the Honix build queue is empty, skipping later steps by edge condition', async () => {
+    await setup({
+      tools: [
+        fakeTool('honix_next_script', () => ({
+          ok: true,
+          text: 'No approved scripts. Run Honix scripts first.',
+          json: { empty: true }
+        }))
+      ]
+    })
+    const workflow = buildHonixBuild()
+    const run = await settle(
+      await engine.start(workflow, {
+        triggerInputs: { facts: 'facts', address: 'https://engine.test', folder: '/reels' }
+      })
+    )
+    const next = workflow.nodes.find((node) => node.key === 'next_approved_script')!
+    const cast = workflow.nodes.find((node) => node.key === 'get_the_cast')!
+    expect(run.status).toBe('succeeded')
+    expect(run.nodes[next.id]!.output?.text).toBe('No approved scripts. Run Honix scripts first.')
+    expect(run.nodes[cast.id]!.status).toBe('skipped')
+  })
+
   it('runs a linear workflow and saves the output', async () => {
     await setup({ script: answer('Ten great hooks') })
     const out = createNode('output', {
