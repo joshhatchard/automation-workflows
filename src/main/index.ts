@@ -78,6 +78,9 @@ app.whenReady().then(async () => {
     () => webContents.getAllWebContents()
   )
   await services.engine.recover().catch((e) => console.error('Run recovery failed', e))
+  await services.honixBuildChain
+    .recover()
+    .catch((e) => console.error('Honix script recovery failed', e))
   // Clean up old finished runs in the background (pinned files are kept).
   void pruneOldRuns(services.runStore, services.artifactStore).catch((e) =>
     console.error('Pruning old runs failed', e)
@@ -100,6 +103,7 @@ app.whenReady().then(async () => {
     const shutdown = async (): Promise<void> => {
       background?.dispose()
       await services.triggers.stop().catch(() => {})
+      services.honixBuildChain.dispose()
       await services.engine.dispose().catch(() => {})
       await services.runs.flush().catch(() => {})
       await settleWrites().catch(() => {})

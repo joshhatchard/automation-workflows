@@ -375,7 +375,12 @@ export const useRunStore = create<RunState>((set, get) => ({
       void get()
         .load(e.runId)
         .then((run) => {
-          if (run && get().history[run.workflowId]) void get().loadHistory(run.workflowId)
+          if (!run) return
+          if (get().history[run.workflowId]) void get().loadHistory(run.workflowId)
+          // Runs started in main (schedules and the Honix build chain) should take over the
+          // canvas when it is already showing that workflow.
+          const active = get().activeRunId
+          if (active && get().runs[active]?.workflowId === run.workflowId) get().setActive(run.id)
         })
       return
     }

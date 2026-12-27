@@ -261,6 +261,23 @@ describe('useRunStore', () => {
     expect(node?.streamText ?? '').toBe('')
   })
 
+  it('follows a run started in main for the workflow open on the canvas', async () => {
+    const wf = makeWorkflow()
+    const older = makeRun(wf, { id: 'older' })
+    const newest = makeRun(wf, { id: 'newest' })
+    mock.api = createMockApi({ runs: [older, newest] })
+    useRunStore.setState({ runs: { older }, activeRunId: older.id })
+
+    useRunStore.getState().handle({
+      type: 'run.started',
+      runId: newest.id,
+      workflowId: wf.id,
+      at: newest.startedAt
+    })
+
+    await vi.waitFor(() => expect(useRunStore.getState().activeRunId).toBe(newest.id))
+  })
+
   it('shows the newest run when a workflow opens, and none for a fresh one', async () => {
     const wf = makeWorkflow()
     const older = makeRun(wf, { id: 'a', startedAt: '2026-12-24T10:00:00Z', status: 'succeeded' })

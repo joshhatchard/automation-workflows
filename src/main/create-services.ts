@@ -18,6 +18,7 @@ import {
   JsonWorkflowStore
 } from './storage'
 import { DefaultToolRegistry } from './tools'
+import { HonixBuildChain } from './tools/honix/build-chain'
 import { join } from 'node:path'
 import type { AiSettings } from '@shared/types'
 
@@ -37,6 +38,8 @@ export type AppServices = Services & {
   artifactStore: FsArtifactStore
   /** Schedules and webhooks (started by the app shell; see src/main/engine/triggers). */
   triggers: TriggerService
+  /** Continues approved Honix builds after their preceding run settles. */
+  honixBuildChain: HonixBuildChain
 }
 
 export function createServices(
@@ -76,6 +79,7 @@ export function createServices(
       DEFAULT_TRIGGER_SETTINGS
     )
   })
+  const honixBuildChain = new HonixBuildChain({ dataDir: root, workflows, engine })
   return {
     dataDir: root,
     workflows,
@@ -90,6 +94,7 @@ export function createServices(
     runStore: runs,
     artifactStore: artifacts,
     triggers,
+    honixBuildChain,
     reelEngineKey
   }
 }
