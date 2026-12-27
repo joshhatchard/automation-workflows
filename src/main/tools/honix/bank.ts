@@ -10,6 +10,14 @@ import type { OutlierVideo } from './outliers'
 /** Newest hooks handed to the topic step. */
 const HOOKS_SHOWN = 60
 
+/** How Honix comes into the story. Each finished reel moves on to the next, so reels in a row differ. */
+const STORY_SHAPES = [
+  'Brushed off. Around the middle someone suggests checking Honix. You brush it off with a bad reason, and that causes the disaster.',
+  'Too late. The disaster has already happened when someone asks, near the end, whether you checked Honix first. You have no answer.',
+  'They did it. Someone with a rival idea, doing better than you, mentions in passing that they checked Honix before they built anything. You act like you did too.',
+  'The lie. Early on someone asks if you checked Honix. You say yes. You did not, and keeping up the lie is what goes wrong.'
+]
+
 export interface Hook {
   url: string
   account: string
@@ -54,7 +62,7 @@ export function hookBankTool(deps: HonixDeps): ToolHandler {
     definition: {
       ...BUILTIN_TOOL_DEFS.hook_bank,
       available: true,
-      outputDescription: 'The saved hooks, and the topics already made into reels.'
+      outputDescription: 'The saved hooks, the topics already made and the story shape to use next.'
     },
     async execute(input, ctx): Promise<ToolResult> {
       const o = asObject(input)
@@ -87,7 +95,9 @@ export function hookBankTool(deps: HonixDeps): ToolHandler {
         ),
         '',
         'Topics already made:',
-        ...(usedTopics.length ? usedTopics.map((t) => `- ${t}`) : ['- none yet'])
+        ...(usedTopics.length ? usedTopics.map((t) => `- ${t}`) : ['- none yet']),
+        '',
+        `Story shape for this reel: ${STORY_SHAPES[usedTopics.length % STORY_SHAPES.length]}`
       ].join('\n')
       return { ok: true, text, json: { added, hooks, usedTopics } }
     }

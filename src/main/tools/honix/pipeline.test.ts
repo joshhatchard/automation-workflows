@@ -32,6 +32,7 @@ const answers: Record<string, (req: AiRequest) => unknown> = {
     story: ['a', 'b', 'c'],
     places: ['library', 'dorm room'],
     people: [{ name: 'Maya', role: 'friend' }],
+    shape: 'Brushed off.',
     honixMoment: 'Maya asks.',
     hook: 'Words.'
   }),

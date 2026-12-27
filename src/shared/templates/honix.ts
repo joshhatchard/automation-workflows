@@ -54,9 +54,9 @@ const TOPIC_RULES = `You pick the story for a short comedy reel about university
 The kind of thing. This is a guide only: do not copy any of these, find your own.
 ${GRIPES}
 
-Use the whole of uni, startup and SaaS life: coursework, hackathons, co-founders, clients, sales, launches, pitches, users. The joke must be one a tired student or founder recognises from their own week.
+Use the whole of uni, startup and SaaS life: coursework, hackathons, co-founders, clients, sales, launches, pitches, users. The joke must be one a tired student or founder recognises from their own week. Apps for chores, laundry or flatmates are worn out.
 
-One thread that only gets worse, with real numbers (minutes, dollars, weeks). Around the middle someone suggests Honix, which finds what people really say about a problem. You are too proud, brush it off with a bad reason, and that causes the disaster. One tiny concrete object enters before the end. The ending is petty frustration about that object, because the real loss is too big to look at.
+One thread that only gets worse, with real numbers (minutes, dollars, weeks). Honix, which finds what people really say about a problem, comes into it the way the story shape you are given says. Follow that shape. One tiny concrete object enters before the end. The ending is petty frustration about that object, because the real loss is too big to look at.
 
 Fields:
 - topic: a short name.
@@ -64,10 +64,11 @@ Fields:
 - delusion: what you wrongly believe.
 - object: the tiny concrete thing the ending is about.
 - lastHit: what the ending is petty about.
-- story: 3 to 5 beats in order, each one caused by the one before. It must make sense to someone who knows nothing about it.
-- places: 2 or 3 specific places, each different.
-- people: 2 to 4 from the cast, by name, each with who they are to you (flatmate, co-founder, client) and their part in the story. The narrator is "you" and is one of them. At least two others speak.
-- honixMoment: who suggests Honix, and your bad reason for brushing it off.
+- story: 3 or 4 beats in order, each one caused by the one before. Small enough to retell in one breath: one mistake, one consequence. It must make sense to someone who hears it once and knows nothing about it.
+- places: 2 specific places, each different.
+- people: the narrator ("you") and exactly two others from the cast, by name, each with who they are to you (flatmate, co-founder, client) and their part in the story. Both speak.
+- shape: the story shape you were given, copied.
+- honixMoment: who mentions Honix, when, and what you do about it, following the shape.
 - hook: the winning hook you are building on, copied from the list.
 
 Use a hook pattern that already worked for others. Do not repeat or closely resemble a topic already made. Do not use a user interview, a toastie or a tomato: that story is taken. The video can only show people standing or sitting in rooms with phones, laptops and paper, so the story must work through what people say and do.`
@@ -78,32 +79,33 @@ What makes it funny:
 - The viewer hears you talk yourself into it, and recognises themselves. A friend being an idiot while you watch is not enough.
 - Inner thoughts in the moment, short and petty. They react, they never explain.
 - One thread that only gets worse, with real numbers.
-- Someone suggests Honix around the middle. You are too proud, brush it off in one short line with a bad reason, and that causes the disaster. Honix is part of the joke, not the moral.
+- Honix comes in where and how the story plan's shape says, and your reaction to it is petty and wrong. Honix is part of the joke, not the moral.
 - One tiny concrete object pays off at the end. The ending is petty frustration about it, because the real loss is too big to look at. The last line is the hardest hit: no lesson, no summary, no polite closer.
 
 Rules:
-- 10 to 14 lines, at most 115 words, speaker names included. One line per beat. Count them: if you are over, cut.
+- 10 to 14 lines, at most 125 words, speaker names included. One line per beat. Count them: if you are over, cut.
 - A stranger with no context must know by line 2 who you are, what you are doing and what you believe.
 - Line 1 is the hook: one plain sentence that states the situation. Borrow only the shape of the winning hook, never its subject or its words. No swearing in it.
+- Heard once, at speed, it must be clear. One idea per line. At most three numbers in the whole script. Only the story's one object gets details. If a line needs a second listen, make it plainer, even if it was clever.
 - Every line follows from the one before. Nothing happens without a reason the viewer has heard.
 - Say plainly what any app in the story does, in everyday words, the first time it comes up.
 - Name each place when the story moves there, like "At the cafe" or "In the lecture". Stay in each place for at least two lines.
 - Before a person first speaks, a narrator line says who they are to you, like: Your flatmate Priya reads it.
-- At least two other people speak. Each thing said is its own line, written as Name: "words", using a name from the cast. Every other line is the narrator. Never put quotation marks in a narrator line, and use a colon only after a speaker's name.
+- Exactly two other people speak. Each thing said is its own line, written as Name: "words", using a name from the cast. Every other line is the narrator. Never put quotation marks in a narrator line, and use a colon only after a speaker's name.
 - Honix is named once, by one of the people, in one short line that sounds like talk and makes clear it is where you check what people say about a problem. Never say what a Honix check found. No feature list, no price, no website, no pitch.
 - Swear in your inner voice a few times, never in line 1.
 - The last line makes sense on first hearing: it is about something the viewer just saw happen to the object.
-- Borrow no sentence from the example. In particular, do not end on what you paid for, and find your own words for the Honix suggestion and for brushing it off.
+- Borrow no sentence from the example. In particular, do not end on what you paid for, and find your own words for the line about Honix and for your reaction. Do not call yourself "basically" anything.
 - No em dashes, no emoji, no lists of three things.
 
-One approved script follows. Copy its voice, shape and pacing. Never copy its subject, objects, jokes or lines. It runs a little over the word limit: yours must not.
+One approved script follows. Copy its voice and pacing. Its story shape is only one of several: use the one in your story plan. Never copy its subject, objects, jokes or lines.
 <example>
 ${APPROVED_EXAMPLE}
 </example>
 
 Reply with the script and nothing else: no title, no stage directions.`
 
-const PUNCH_RULES = `You are the comedy editor for a narrated reel. You get a finished script and its story plan. Find the two flattest lines: the ones that only pass on information, explain a feeling, or that a viewer would scroll past. Rewrite them as something you would actually think or someone would actually say in that moment. Then rewrite the ending so the last line is the hardest hit: petty, about the tiny object, with no lesson. Leave every other line word for word, unless one copies a sentence from the example below: rewrite that too. Swap words rather than add them. The rewritten script must still follow every rule below.
+const PUNCH_RULES = `You are the comedy editor for a narrated reel. You get a finished script and its story plan. Find the two flattest lines: the ones that only pass on information, explain a feeling, or that a viewer would scroll past. Rewrite them as something you would actually think or someone would actually say in that moment. Then try a new last line: petty, about the tiny object, with no lesson. Compare it with the one you were given and keep whichever is funnier on first hearing. Keep the original unless yours is clearly better. Leave every other line word for word, unless one copies a sentence from the example below: rewrite that too. Swap words rather than add them, and never make a clear line cryptic. The rewritten script must still follow every rule below.
 
 ${SCRIPT_RULES}`
 
@@ -111,7 +113,7 @@ const STORY_CHECK_RULES = `You are scrolling Instagram and know nothing about th
 
 whatHappens: retell the story in two sentences, in your own words.
 funniest: the one line that got the biggest laugh, copied exactly.
-problems: everything that is confusing, illogical, not about university, startup or SaaS life, or that sounds like an ad. Quote the line and say what is wrong. It is a problem if you have to guess who someone is, where they are, what an app does or why one line follows another. It is a problem if the ending explains, moralises or fades out. Swearing, petty thoughts and a narrator who is wrong are the style, not problems. A product called Honix is meant to get one short mention and be brushed off: flag it only if it reads like a pitch, or you cannot tell what it does or why someone brings it up. Return an empty list when the story is clear. Do not invent problems.`
+problems: everything that is confusing, illogical, not about university, startup or SaaS life, or that sounds like an ad. Quote the line and say what is wrong. It is a problem if you have to guess who someone is, where they are, what an app does or why one line follows another. It is a problem if the ending explains, moralises or fades out. Swearing, petty thoughts and a narrator who is wrong are the style, not problems. A product called Honix is meant to get one short mention, and the narrator reacts badly to it: flag it only if it reads like a pitch, or you cannot tell what it does or why someone brings it up. Return an empty list when the story is clear. Do not invent problems.`
 
 /** What Reel Engine can draw: rig.json and places.py in the reel-studio repo. */
 const ENGINE_CAN_SHOW = `- People: only the narrator and the people who speak or are named in the script, by their cast names. One person is the subject of each shot.
@@ -253,6 +255,7 @@ export function buildHonixReels() {
           type: 'array',
           items: strings('name', 'role')
         },
+        shape: { type: 'string' },
         honixMoment: { type: 'string' },
         hook: { type: 'string' }
       },
@@ -265,6 +268,7 @@ export function buildHonixReels() {
         'story',
         'places',
         'people',
+        'shape',
         'honixMoment',
         'hook'
       ]
