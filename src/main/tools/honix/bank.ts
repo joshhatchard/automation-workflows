@@ -299,6 +299,39 @@ export function prepareHonixReviewTool(): ToolHandler {
   }
 }
 
+/** Give blind readers only the stable id and the words they are judging. */
+export function honixReaderScriptsTool(): ToolHandler {
+  return {
+    definition: {
+      id: 'honix_reader_scripts',
+      name: 'Prepare reader scripts',
+      description: 'Keep only each Honix script id and script for blind reading.',
+      category: 'data',
+      source: 'builtin',
+      available: true,
+      inputSchema: {
+        type: 'object',
+        properties: { scripts: { type: 'array', items: { type: 'object' } } },
+        required: ['scripts']
+      }
+    },
+    async execute(input): Promise<ToolResult> {
+      const source = asObject(input).scripts
+      const scripts: unknown[] = Array.isArray(source) ? source : []
+      return {
+        ok: true,
+        text: 'Scripts prepared for blind reading.',
+        json: {
+          scripts: scripts.map((raw) => {
+            const script = asObject(raw)
+            return { id: str(script, 'id') ?? '', script: str(script, 'script') ?? '' }
+          })
+        }
+      }
+    }
+  }
+}
+
 export function finishHonixBuildTool(deps: HonixDeps): ToolHandler {
   return {
     definition: {

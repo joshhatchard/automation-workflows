@@ -2,6 +2,7 @@ import type { ToolHandler } from '@shared/types'
 import {
   finishHonixBuildTool,
   hookBankTool,
+  honixReaderScriptsTool,
   nextHonixScriptTool,
   prepareHonixReviewTool,
   saveHonixChoicesTool
@@ -17,6 +18,7 @@ export function createHonixHandlers(deps: HonixDeps): ToolHandler[] {
   return [
     tiktokOutliersTool(deps),
     hookBankTool(deps),
+    honixReaderScriptsTool(),
     saveHonixChoicesTool(deps),
     nextHonixScriptTool(deps),
     prepareHonixReviewTool(),
