@@ -30,16 +30,12 @@ describe('hook bank and content map', () => {
     expect(await isTopicUsed(dataDir, 'Spoon tracker')).toBe(false)
   })
 
-  it('gives the next reel another story shape, and comes round again', async () => {
+  it('feeds approved voice examples and rejected notes back into the bank', async () => {
     const deps = await fakeDeps()
-    const seen: string[] = []
-    for (let i = 0; i < 5; i++) {
-      const { text } = await hookBankTool(deps).execute({}, (await makeCtx()).ctx)
-      seen.push(/^Story shape for this reel: (.+)$/m.exec(text)![1]!)
-      await markTopicUsed(deps.dataDir, { topic: `Topic ${i}`, hook: '', date: 'd', folder: 'f' })
-    }
-    expect(new Set(seen.slice(0, 4)).size).toBe(4)
-    expect(seen[4]).toBe(seen[0])
+    const { text } = await hookBankTool(deps).execute({}, (await makeCtx()).ctx)
+    expect(text).toContain('Approved voice examples')
+    expect(text).toContain('Rejected scripts and notes')
+    expect(text).not.toContain('Story shape')
   })
 
   it('refuses to overwrite a broken file', async () => {
